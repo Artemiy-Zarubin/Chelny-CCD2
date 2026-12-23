@@ -1,5 +1,5 @@
 from pathlib import Path
-import struct, subprocess, io
+import struct, subprocess, io, sys
 import os
 
 pak = Path(os.environ.get("CHELNY_PAK", "work/reference/pakchunk0-Windows.pak"))
@@ -65,7 +65,11 @@ def chunks(file, pos):
             out.append(struct.pack('<II', b - a, min(bs, raw)) + f.read(b - a))
             raw -= bs
         return subprocess.run(
-            ['node', str(Path(__file__).with_name('decompress.mjs'))],
+            [
+                str(Path(sys._MEIPASS) / 'node.exe') if getattr(sys, 'frozen', False) else 'node',
+                str(Path(__file__).with_name('decompress.mjs')),
+            ],
+            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
             input=b''.join(out),
             check=True,
             stdout=subprocess.PIPE,

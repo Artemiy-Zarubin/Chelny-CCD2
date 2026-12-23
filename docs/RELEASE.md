@@ -2,34 +2,11 @@
 
 [К проекту](../README.md) · [Проверки](TESTING.md) · [Условия использования](../NOTICE.md)
 
-## Первое размещение на GitHub
+## Публичный проект
 
-Рекомендуемое имя — `Chelny-CCD2`. Описание — «Карта Набережных Челнов для City Car Driving 2.0. Редактируемые дороги, фасады и трафик». Подходящие темы — `city-car-driving`, `naberezhnye-chelny`, `openstreetmap`, `modding`, `python`.
+[Репозиторий](https://github.com/Artemiy-Zarubin/Chelny-CCD2) · [Выпуски](https://github.com/Artemiy-Zarubin/Chelny-CCD2/releases) · [Проверки](https://github.com/Artemiy-Zarubin/Chelny-CCD2/actions)
 
-Перед публикацией проверьте, что владелец проекта согласен на [MIT для кода](../LICENSE) и условия [сторонних материалов](../NOTICE.md). В локальном Git уже есть ветка `main` и исходная версия `v11`. Для публикации подойдёт пустой репозиторий без дополнительных README, лицензии и gitignore. Перед первой отправкой проверьте адрес назначения и состав истории. Не загружайте папку рабочего стола через файловый менеджер.
-
-```powershell
-[Console]::OutputEncoding = $OutputEncoding = [Text.UTF8Encoding]::new($false)
-git status --short --branch
-git remote -v
-git log --oneline --decorate
-git ls-files -- work .venv src/node_modules
-python tests/public_tree.py
-```
-
-Последняя команда Git со списком локальных папок должна вернуть пустой результат. Проверяющий скрипт рассматривает текущий индекс, поэтому дополнительно проверяйте более ранние коммиты ветки.
-
-**Только после решения владельца о публикации** замените `OWNER` настоящим именем организации или владельца. Если `origin` уже существует, сначала сверьте его URL и пропустите добавление.
-
-```powershell
-[Console]::OutputEncoding = $OutputEncoding = [Text.UTF8Encoding]::new($false)
-git remote add origin https://github.com/OWNER/Chelny-CCD2.git
-git remote -v
-git push -u origin main
-git push origin refs/tags/v11
-```
-
-Проверьте отображение README, доступность Issues и успешное выполнение [проверки карты](../.github/workflows/check.yml). В репозитории есть три формы сообщений и шаблон pull request. Включите проверку ветки `main` через pull request в настройках общего проекта, если это нужно команде. [Документация GitHub по настройке Actions](https://docs.github.com/en/actions/tutorials/build-and-test-code/python) и [формам Issues](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/syntax-for-issue-forms).
+Основная ветка — `main`. Для новой версии соберите и проверьте установщик, затем подготовьте релиз с отдельным тегом. Сохраняйте имя `ChelnyInstaller.exe`, на него указывает ссылка в README. Перед публикацией проверьте историю изменений, лицензии и состав архива.
 
 ## Выпуск исходников
 
@@ -44,6 +21,26 @@ Get-FileHash -Algorithm SHA256 -LiteralPath 'dist/Chelny-CCD2-v11-source.zip'
 ```
 
 Для страницы Releases подойдут архив исходников и его контрольная сумма. В описании укажите поддерживаемую сборку игры, команду проверки без игры, способ локальной сборки и выполненные тесты. Добавьте ссылку на `NOTICE.md`. Не прикладывайте содержимое `work`, игровые пакеты, BMAP или кэш.
+
+## Установщик Windows x64
+
+Для выпуска 1.0 используется тег `installer-v1.0.0`. Версия карты внутри него — v11. Для исходников установщика берите этот тег, поскольку в старом теге `v11` есть только консольные инструменты.
+
+На Windows x64 нужны CPython 3.11 с Tcl/Tk и Node.js 22.16.0. Подготовьте окружение из [инструкции](BUILD.md). Упаковка требует подключения для получения зависимостей и лицензии Node.js. Готовому установщику подключение не требуется.
+
+```powershell
+[Console]::OutputEncoding = $OutputEncoding = [Text.UTF8Encoding]::new($false)
+$env:PYTHONUTF8 = '1'
+.\.venv\Scripts\python.exe -m pip install PyInstaller==6.22.3
+npm ci --prefix src --ignore-scripts
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe tools/package_installer.py
+.\.venv\Scripts\pyi-archive_viewer.exe -l dist/ChelnyInstaller.exe
+```
+
+Проверьте список файлов в EXE. Не допускаются пакеты CCD2, BMAP, извлечённые ресурсы, логи и конфигурация пользователя. Для проверки полного цикла используйте отдельную установку игры на том же томе, что и каталог временных файлов. Параметр `--self-test` с путём к тестовой папке игры читает базовый пакет, во временной папке создаёт жёсткую ссылку на него, копирует только проверенные оригиналы навигации и устанавливает карту в этой временной папке. Тест сравнивает результат с v11 и проверяет восстановление. Не запускайте одновременно игру или вторую установку. Журнал находится в `%LOCALAPPDATA%\ChelnyCCD2\installer.log`. Проверьте код выхода 0 и запись `SELF TEST OK`.
+
+Публикуйте `ChelnyInstaller.exe`, контрольную сумму SHA-256, исходники проекта на теге установщика и [архив исходников ooz-wasm](https://codeload.github.com/SnosMe/ooz-wasm/zip/ebed82851988add824e092dc4db320c8fa39aaca). Сборка не подписывает EXE и не отправляет файлы в GitHub. Если подписываете файл своим сертификатом, пересчитайте SHA-256 после подписи.
 
 ## Перед изменением версии игры
 

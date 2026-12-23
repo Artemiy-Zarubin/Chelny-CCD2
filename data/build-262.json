@@ -1,6 +1,8 @@
 {
   "game": "City Car Driving 2.0",
   "target": "Windows 2.1.1 build 262",
+  "adapter": "ccd2-262",
+  "navigation": {"sections": 1606, "junctions": 1406, "streets": 13, "signals": 13},
   "original": {
     "pakchunk0-Windows.pak": "6025889A500865274478DD9482A01221E2845DA9E16036525E599721992E3561",
     "CityDriveUnion_Part_1.bmap": "69030478177BF18673AEB68BCDAC18DA7CDB6001011650D64338584ECCCC7763",

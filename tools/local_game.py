@@ -21,6 +21,7 @@ PRISTINE = dict(ORIGINALS, **{MOD: None})
 REFERENCE = OUT / 'reference/Navigation'
 STAGE = OUT / 'stage'
 RECORD = OUT / 'verified-files.json'
+PERSISTENCE = None
 
 
 class MapError(RuntimeError):
@@ -79,6 +80,7 @@ def require_idle():
     listing = subprocess.run(
         [str(Path(os.environ['SystemRoot']) / 'System32/tasklist.exe'), '/FO', 'CSV', '/NH'],
         check=True,
+        creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
         stdout=subprocess.PIPE,
     ).stdout.decode('ascii', errors='replace')
     names = [row[0].lower() for row in csv.reader(listing.splitlines()) if len(row) >= 2]
@@ -172,7 +174,7 @@ def remember_build(stamp):
 
 def state_file(paths):
     key = hashlib.sha256(str(paths[BASE]).casefold().encode()).hexdigest()[:20]
-    return OUT / 'installations' / key / 'installed.json'
+    return (PERSISTENCE or OUT) / 'installations' / key / 'installed.json'
 
 
 def identify(paths, current):
@@ -204,9 +206,11 @@ def replace_one(path, source, before, after, nonce):
         pending.unlink(missing_ok=True)
 
 
-def deploy(paths, restore=False, apply=False):
+def deploy(paths, restore=False, apply=False, expected=None):
     require_base(paths)
     old = inventory(paths)
+    if expected is not None and old != expected:
+        raise MapError('После проверки файлы изменились. Проверьте папку ещё раз.')
     kind = identify(paths, old)
     print('Состояние игры •', kind)
     if kind == 'unknown':
