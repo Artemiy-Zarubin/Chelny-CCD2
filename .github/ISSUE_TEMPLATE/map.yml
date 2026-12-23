@@ -1,0 +1,29 @@
+name: Ошибка карты
+description: Дом, проезд, разметка, знак, остановка или светофор
+title: "[Карта] "
+body:
+  - type: input
+    id: place
+    attributes:
+      label: Место и направление
+      placeholder: "Яшьлек от Эссена к Московскому, правая полоса"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Версия карты или коммит и сборка CCD2
+    validations:
+      required: true
+  - type: textarea
+    id: issue
+    attributes:
+      label: Что видно и что нужно исправить
+      description: Укажите старт, маршрут и сторону дороги. Отделяйте наблюдения от предположений.
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Фото, дата наблюдения, ссылка на источник или OSM ID
+      description: Добавляйте только разрешённые к публикации материалы. Скройте персональные данные.

@@ -1,0 +1,54 @@
+# Происхождение данных и материалов
+
+[К проекту](README.md) · [Участие](CONTRIBUTING.md)
+
+## Код, документация и материалы авторов
+
+Собственный код, инструкции и оригинальные элементы оформления проекта доступны по [MIT](LICENSE) в объёме прав, которыми располагают участники. Условия сторонних источников приведены ниже. Названия компаний, магазинов и объектов на улицах служат для идентификации мест. Права на товарные знаки остаются у их владельцев.
+
+Это неофициальная карта для City Car Driving 2.0. Игра, движок, игровые модели, шрифты Windows и файлы навигации CCD2 в исходную поставку не входят. Для создания локальной сборки используется совместимая установка игрока. Сгенерированные PAK и BMAP содержат данные базовой игры. Лицензия на код проекта не предоставляет прав на их распространение. Для публичного релиза проекта подготовлен только архив исходников.
+
+## Геометрия города
+
+**© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)**. База [data/city.json](data/city.json) и производные картографические данные OSM распространяются под [Open Database License 1.0](LICENSES/ODbL-1.0.txt). [Оригинал условий](https://opendatacommons.org/licenses/odbl/1-0/).
+
+Файл объединяет открытые выгрузки OSM для части Набережных Челнов. [area.py](src/area.py) собирает внешние контуры зданий из отношений, [geodata.py](src/geodata.py) оставляет необходимые генератору теги. Порядок линий сохранён. Личные поля редакторов и контактные теги исключены. Исправления и приближения геометрии, высот и дорожных связей доступны в [исходниках генератора](src). Для воспроизведения текущей версии используйте приложенный снимок данных.
+
+При показе изображения карты сохраняйте видимую подпись «© OpenStreetMap contributors» со ссылкой на [условия OSM](https://www.openstreetmap.org/copyright). При распространении изменённой базы сохраняйте уведомление и доступ к ней на условиях ODbL. [Рекомендации OSMF по атрибуции](https://osmfoundation.org/wiki/Licence/Attribution_Guidelines).
+
+## Рельеф
+
+[Фрагмент высот](data/elevation.json) извлечён из [Mapzen Terrain Tiles, Skadi N55E052](https://s3.amazonaws.com/elevation-tiles-prod/skadi/N55/N55E052.hgt.gz). SRTM data courtesy of the U.S. Geological Survey. [Сведения Tilezen об источниках](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). [terrain.py](src/terrain.py) берёт локальную выборку и сглаживает профиль проезда. Высота путепровода и уклоны являются параметрами модели.
+
+## Текстуры
+
+Материалы в [assets/cc0](assets/cc0) распространяются по [CC0 1.0](LICENSES/CC0-1.0.txt).
+
+| Файл | Страница материала |
+|---|---|
+| `clean_asphalt.jpg` | [Poly Haven · Clean Asphalt](https://polyhaven.com/a/clean_asphalt) |
+| `asphalt_02.jpg` | [Poly Haven · Asphalt 02](https://polyhaven.com/a/asphalt_02) |
+| `concrete_pavement.jpg` | [Poly Haven · Concrete Pavement](https://polyhaven.com/a/concrete_pavement) |
+| `concrete_floor_01.jpg` | [Poly Haven · Concrete Floor 01](https://polyhaven.com/a/concrete_floor_01) |
+| `rough_concrete.jpg` | [Poly Haven · Rough Concrete](https://polyhaven.com/a/rough_concrete) |
+| `plastered_wall_04.jpg` | [Poly Haven · Plastered Wall 04](https://polyhaven.com/a/plastered_wall_04) |
+| `red_bricks_04.jpg` | [Poly Haven · Red Bricks 04](https://polyhaven.com/a/red_bricks_04) |
+| `yellow_brick.jpg` | [Poly Haven · Yellow Brick](https://polyhaven.com/a/yellow_brick) |
+| `grass004.jpg` | [ambientCG · Grass 004](https://ambientcg.com/view?id=Grass004) |
+
+Условия поставщиков опубликованы на страницах [Poly Haven](https://polyhaven.com/license) и [ambientCG](https://docs.ambientcg.com/license/). В репозиторий включены непосредственно используемые изображения материалов.
+
+Четыре изображения `ApartmentWindows`, `Glass`, `Loggia` и `Peace` созданы с помощью генератора изображений. [Запросы и происхождение](assets/textures/PROMPTS.md) сохранены рядом с PNG. Роспись на 26/08 интерпретирована художественно. Вывески и адресные таблички рисуются программно из локальных шрифтов. Изображения в `docs/images` получены рендером исходной геометрии и материалов проекта. Они не показывают работу симулятора.
+
+## Визуальные ориентиры
+
+Внешние фотографии использовались для сверки цветов, этажности, ритма фасадов и расположения входов. В репозитории нет копий этих фотографий.
+
+- [Питерский квартал, фотографии стройки](https://realty.yandex.ru/naberezhnye_chelny/kupit/novostrojka/piterskij-kvartal-2786600/hod-stroytelstva/) и [описание проекта](https://m2.ru/naberezhnyye-chelny/novostroyki/zhk-piterskii-kvartal-10193/)
+- [27-й комплекс](https://nashichelny.ru/avtozavod/27), [52-й комплекс](https://nashichelny.ru/avtozavod/52#52_34) и [63-й комплекс](https://nashichelny.ru/avtozavod/63)
+
+## Инструменты
+
+Зависимости устанавливаются отдельно. Списки версий находятся в [requirements.txt](requirements.txt), [package-lock.json](src/package-lock.json) и [packages.lock.json](tools/NativeCheck/packages.lock.json). У каждой зависимости своя лицензия. Каталоги с установленными библиотеками и скомпилированные инструменты исключены из Git.
+
+Тексты стандартных лицензий получены из [SPDX License List](https://github.com/spdx/license-list-data/tree/main/text). В MIT указаны участники проекта.

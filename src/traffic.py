@@ -1,0 +1,354 @@
+"""Junctions in the simulation have physical length. Lane centres never share an endpoint."""
+
+from scene import *
+from junctions import STOP, green_axis
+from bmap import loads, dumps
+from flow import preferred, clusters, transfer_cost
+from collections import defaultdict
+from copy import deepcopy
+from shapely.ops import substring
+from network import coords, BASE, NAME, key, section
+
+
+def part(p, a, b):
+    line = LineString(p)
+    return list(substring(line, a, line.length - b).coords)
+
+
+def site(q):
+    return [round(f, 3) for f in q]
+
+
+def divide(model):
+    points = Counter(key(p) for r in model['roads'] for p in r['p'])
+    groups = clusters(model['roads'])
+    pieces = []
+    for r in model['roads']:
+        start = 0
+        for j in range(1, len(r['p'])):
+            if points[key(r['p'][j])] == 1 and j != len(r['p']) - 1:
+                continue
+            pts = r['p'][start : j + 1]
+            ports = r.get('ports', {})
+            left = ports.get('0') if start == 0 else None
+            right = ports.get('-1') if j == len(r['p']) - 1 else None
+            endpoints = [left or key(pts[0]), right or key(pts[-1])]
+            ends0 = endpoints[:]
+            endpoints = [groups.get(k, k) for k in endpoints]
+            if endpoints[0] == endpoints[1] and ends0[0] != ends0[1]:
+                start = j
+                continue
+            line = LineString(pts)
+            length = line.length
+            limit = 9.6 if r['kind'] == 'avenue' else 13 if r['kind'] == 'belt' else 7
+            if r['kind'] == 'ring':
+                limit = 6.9
+            if r['kind'] == 'service':
+                limit = 9.7
+            cut = min(limit, length * 0.23)
+            a = 0 if left else min(10.3, length * 0.29) if ends0[0] in groups else cut
+            b = 0 if right else min(10.3, length * 0.29) if ends0[1] in groups else cut
+            middle = part(pts, a, b)
+            samples = split(middle, 9.0)
+            samples = [
+                p for k, p in enumerate(samples) if k == len(samples) - 1 or dist(p, samples[k + 1]) > 0.08
+            ]
+            assert len(samples) > 1
+            pieces.append({**r, 'p': samples, 'ends': endpoints, 'trim': [a, b]})
+            start = j
+    walks = model['activeWalks']
+
+    def termini(way):
+        return [key(way['p'][0]), key(way.get('join') or way['p'][-1])]
+
+    counts = Counter(p for way in walks for p in termini(way))
+    ramps = {termini(way)[1] for way in walks if 'ends_at_crossing' in way}
+    for way in walks:
+        ends = termini(way)
+        crossing = 'ends_at_crossing' in way
+        if crossing:
+            assert counts[ends[0]] == 1 and counts[ends[1]] == 2, (way['id'], ends, counts[ends[1]])
+            p = way['p']
+        else:
+            trim = [1.29 if v in ramps else 0.671 if counts[v] > 1 else 0.0 for v in ends]
+            assert LineString(way['p']).length > sum(trim) + 0.36, (way['id'], trim)
+            f = split(part(way['p'], *trim), 10.0)
+            p = [q for i, q in enumerate(f) if i == len(f) - 1 or dist(q, f[i + 1]) > 0.03]
+        pieces.append(
+            dict(
+                **{k: v for k, v in way.items() if k == 'ends_at_crossing'},
+                id=way['id'],
+                p=p,
+                n=2,
+                one=False,
+                width=1.8,
+                kind='pedestrian',
+                median=0,
+                ends=ends,
+            )
+        )
+    return pieces
+
+
+def matrix(p):
+    return [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, *p, 1.0]
+
+
+def arm_data(spec, base, ext, end):
+    n = base['points'][end]['id']
+    p = spec['p'][end]
+    u = tangent(spec['p'], 0 if end == 0 else len(spec['p']) - 1)
+    if end == -1:
+        u = (-u[0], -u[1])
+    enter = [l['id'] for l in ext['lanes'] if (l['id'] > 0) == (end == -1)]
+    leave = [l['id'] for l in ext['lanes'] if l['id'] not in enter]
+    w = 0.5 * (spec['width'] + spec.get('median', 0))
+    return dict(
+        n=n,
+        enter=enter,
+        leave=leave,
+        spec=spec,
+        end=end,
+        p=p,
+        d=u,
+        w=w,
+        name=base['name'],
+        angle=atan2(u[1], u[0]),
+    )
+
+
+def offsetedge(arm, factor):
+    x, y, z = arm['p']
+    a, b = arm['d']
+    w = factor * arm['w']
+    return [x - w * b, y + w * a, z]
+
+
+def corners(arms, world):
+    out = []
+    for arm, other in zip(arms, arms[1:] + arms[:1]):
+        p, q = offsetedge(arm, 1), offsetedge(other, -1)
+        gap = min(13, dist(p, q) * 0.4)
+        a = add(p, (*arm['d'], 0), -gap)
+        b = add(q, (*other['d'], 0), -gap)
+        out.append(
+            dict(
+                pair=[arm['n'], other['n']],
+                vertices=[matrix(add(world, position(*t))) for t in (p, a, b, q)],
+            )
+        )
+    return out
+
+
+def angle(a, b):
+    return atan2(sin(b - a), cos(b - a))
+
+
+def assign(arm, others):
+    spec = arm['spec']
+    source = arm['angle'] + pi
+    opts = [(angle(source, t['angle']), t) for t in others if t is not arm and t['leave']]
+    forward = [p for p in opts if abs(p[0]) < 2.77]
+    if forward:
+        opts = forward
+    opts.sort(key=lambda t: -t[0])
+    count = len(arm['enter'])
+    assert count > 0 and opts, (spec['id'], arm['p'], 'exit')
+    dest = [[] for _ in range(count)]
+    same = next((target for _, target in opts if target['spec']['id'] == spec['id']), None)
+    if same is None:
+        same = next(
+            (
+                target
+                for f, target in opts
+                if abs(f) < 0.38 and target['spec']['kind'] in ('belt', 'avenue', 'return')
+            ),
+            None,
+        )
+
+    def give(i, t, w):
+        dest[i].append([t['n'], transfer_cost(arm, t, angle(source, t['angle']), w)])
+
+    if same is not None:
+        for i in range(count):
+            give(i, same, 1.0)
+        for turn, t in opts:
+            if t == same:
+                continue
+            w = 2.7 if spec['kind'] == 'ring' else 0.28 if spec['kind'] == 'link' else 0.17
+            give(0 if turn > 0 else count - 1, t, w)
+    else:
+        for k, (_, t) in enumerate(opts):
+            lo = k * count // len(opts)
+            hi = (k + 1) * count // len(opts)
+            for i in range(lo, max(lo + 1, hi)):
+                give(i, t, 1.0)
+    if spec['kind'] == 'ring' and len(opts) > 1 and count > 1:
+        outer = dest[-1]
+        if len(outer) > 1:
+            outer[:] = [p for p in outer if p[0] != same['n']]
+    for row in dest:
+        if row and not any(w for n, w in row):
+            row[0][1] = 1.0
+    total = sum(w for row in dest for n, w in row)
+    assert all(dest)
+    choices = [
+        dict(lane=i + 1, settings=[1, 255], destinations=[[n, w / total] for n, w in row])
+        for i, row in enumerate(dest)
+    ]
+    return dict(node=arm['n'], choices=choices)
+
+
+def controls(label, arms, junction, pattern, model):
+    center, t0, t1 = STOP[label]
+    idx = {a['n']: k for k, a in enumerate(arms)}
+    phases = [[], []]
+    for row in junction['routes']:
+        a = arms[idx[row['node']]]
+        band = green_axis(label, a)
+        for n in sorted(set(n for row2 in row['choices'] for n, w in row2['destinations'])):
+            phases[band].append([idx[a['n']], idx[n]])
+        x, y, h = a['p']
+        ux, uy = a['d']
+        w = a['w']
+        s = a['spec']
+        shift = 4.2
+        pole = [x + shift * ux - (w + 1.15) * uy, y + shift * uy + (w + 1.15) * ux, h]
+        face = math.degrees(atan2(-ux, -uy)) + 90
+        model['lamps'].append(
+            dict(
+                node=a['n'],
+                road=a['name'],
+                code=label,
+                side=a['end'] == 0,
+                phase=band,
+                xyz=pole,
+                yaw=face,
+                point=[x, y, h],
+                dir=[ux, uy],
+                width=w,
+                median=s.get('median', 0),
+                one=s['one'],
+                roadId=s['id'],
+                count=len(a['enter']),
+                turns=[
+                    sorted(
+                        set(
+                            round(angle(a['angle'] + pi, arms[idx[n]]['angle']) / (pi * 0.5))
+                            for n, w in choice['destinations']
+                        )
+                    )
+                    for choice in row['choices']
+                ],
+            )
+        )
+    signal = deepcopy(pattern)
+    signal['header'][2] = arms[0]['n']
+    signal['devices'] = []
+    signal['phases'] = [dict(seconds=float(t), moves=p, other=[0, 0]) for t, p in zip([t0, t1], phases)]
+    assert all(phases)
+    return signal
+
+
+def assemble(scene):
+    import os
+
+    if os.environ.get('CHELNY_OFFLINE') == '1':
+
+        def empty_world():
+            return dict(sections=[], junctions=[], groups=[], streets=[], reserved=0, signals=[])
+
+        pair = [empty_world(), empty_world()]
+        signal_template = dict(header=[0, 0, 0, 0], program='', options=[0] * 54, devices=[], phases=[])
+    else:
+        pair = [loads((BASE / (NAME + s)).read_bytes()) for s in ('.bmap', '.add.bmap')]
+        signal_template = pair[1]['signals'][6]
+    start = len(pair[0]['sections'])
+    at = len(pair[0]['junctions'])
+    before = len(pair[1]['signals'])
+    specs = divide(scene)
+    ends = defaultdict(list)
+    idx = sum(len(s['points']) for s in pair[0]['sections'])
+    scene['lamps'] = []
+    scene['nodes'] = []
+    walking = []
+    for num, spec in enumerate(specs):
+        base, ext = section(spec, idx, num)
+        if 'ends_at_crossing' in spec:
+            walking.append((spec, base))
+        for obj, item in zip(pair, (base, ext)):
+            obj['sections'].append(item)
+        for end in (0, -1):
+            arm = arm_data(spec, base, ext, end)
+            ends[spec['ends'][end]].append(arm)
+        idx += len(base['points'])
+    for i, (pt, arms) in enumerate(ends.items()):
+        ped = arms[0]['spec']['kind'] == 'pedestrian'
+        if len(arms) < 2:
+            if not ped:
+                raise AssertionError(('unmatched end', pt, arms[0]['spec']['id']))
+            continue
+        origin = (*STOP[pt][0], H) if isinstance(pt, str) else pt
+        arms.sort(key=lambda a: atan2(a['p'][1] - origin[1], a['p'][0] - origin[0]))
+        if isinstance(pt, str):
+            first = next(j for j, a in enumerate(arms) if a['enter'] and not green_axis(pt, a))
+            arms = arms[first:] + arms[:first]
+        loc = position(*origin)
+        flag = int(len(arms) == 2 and not ped)
+        junction = dict(
+            name='Intersection ' + str(50000 + i),
+            flag=flag,
+            matrix=matrix(loc),
+            endpoints=[[a['n'], 0, -1.0, 0, -1.0, 0] for a in arms],
+            routes=[],
+            extra=[-1, 0, 0],
+            links=[],
+            ref=-1,
+            polygons=[],
+            markings=[],
+        )
+        supp = deepcopy(junction)
+        supp['matrix'] = matrix([0.0, 0.0, 0.0])
+        if not ped:
+            supp['polygons'] = corners(arms, loc)
+            priority = preferred(arms)
+            for j, a in enumerate(arms):
+                if a['n'] in priority:
+                    supp['endpoints'][j][1] = 1
+                if not a['enter']:
+                    continue
+                supp['routes'].append(assign(a, arms))
+                if isinstance(pt, str):
+                    supp['endpoints'][j][1:3] = [int(green_axis(pt, a)), 5.0]
+
+            if isinstance(pt, str):
+                control = controls(pt, arms, supp, signal_template, scene)
+                pair[1]['signals'].append(control)
+            scene['nodes'].append(
+                dict(
+                    loc=origin,
+                    name=junction['name'],
+                    priority=sorted(priority),
+                    arms=[
+                        [a['spec']['id'], a['n'], a['p'], a['d'], a['w'], len(a['enter']), len(a['leave'])]
+                        for a in arms
+                    ],
+                )
+            )
+        pair[0]['junctions'].append(junction)
+        pair[1]['junctions'].append(supp)
+    if walking:
+        from zebras import assemble_crossings
+
+        assemble_crossings(pair, walking, scene, ends, len(ends))
+    return pair, dict(
+        original_sections=start,
+        original_junctions=at,
+        original_streets=len(pair[1]['streets']),
+        original_signals=before,
+        new_sections=len(specs),
+        new_junctions=len(pair[0]['junctions']) - at,
+        paths=[s['id'] for s in specs],
+        signals=len(pair[1]['signals']) - before,
+        lights=len(scene['lamps']),
+    )

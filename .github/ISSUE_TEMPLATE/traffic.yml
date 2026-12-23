@@ -1,0 +1,25 @@
+name: Затор или ошибка движения
+description: Водители, пешеходы, приоритет на кольце или фазы
+title: "[Движение] "
+body:
+  - type: input
+    id: route
+    attributes:
+      label: Версия, старт и направление
+      placeholder: "v11, сборка 262, Мира — Яшьлек, еду к Эссену"
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Как воспроизвести
+      description: Полоса, режим, плотность, тип первого автомобиля, сигнал и длительность остановки. Если возможно, проследите два полных цикла.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Ожидаемое и фактическое движение
+      description: Подойдёт ссылка на обезличенное видео. Не прикладывайте сохранения, пакеты и навигацию игры.
+    validations:
+      required: true

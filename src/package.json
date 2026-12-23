@@ -1,0 +1,12 @@
+{
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "ooz-wasm": "^2.0.0",
+    "playwright-core": "^1.58.2",
+    "three": "^0.188.0"
+  },
+  "name": "chelny-ccd2-tools",
+  "type": "module",
+  "private": true,
+  "license": "MIT"
+}

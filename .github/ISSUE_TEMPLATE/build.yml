@@ -1,0 +1,21 @@
+name: Сборка или установка
+description: Ошибка при проверке, сборке, установке или восстановлении
+title: "[Сборка] "
+body:
+  - type: input
+    id: os
+    attributes:
+      label: Система, версии CCD2, карты, Python и Node.js
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: Команда и первая ошибка
+      description: Укажите шаг из инструкции. Замените имя пользователя и домашние пути. Не присылайте конфиги, файлы CCD2 и содержимое work.
+    validations:
+      required: true
+  - type: textarea
+    id: previous
+    attributes:
+      label: Какие моды были установлены ранее
