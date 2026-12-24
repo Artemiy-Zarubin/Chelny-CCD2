@@ -10,7 +10,7 @@ const H = Math.ceil((center[1]+h*scale-y0)/4)*4
 const pixels = new Uint32Array(W*H)
 const color = c=>parseInt(c,16)
 const rot=Math.PI/6,cs=Math.cos(rot),sn=Math.sin(rot)
-const project=(x,y)=>[x*cs-y*sn,x*sn+y*cs-1310]
+const project=(x,y)=>[x*cs-y*sn-model.reduce[0],x*sn+y*cs-model.reduce[1]]
 function drawBox(x,y,sx,sy,a,c,raw=false) {
     if(!raw){
         const point=project(x,y)
@@ -44,7 +44,7 @@ for(const [kind,x,y,z,sx,sy,sz,a] of boxes){
 }
 for(const [id,p,car] of paths)line(p,car?5.8:1.75,color(car?'85888a':'b9bca6'))
 for(const [kind,x,y,z,sx,sy,sz,a] of boxes) {
-    if(['tree','canopy','shrub'].includes(kind))drawBox(x,y,sx*.82,sy*.82,a,color('405f3b'))
+    if(['tree','canopy','shrub','birch','linden','spruce'].includes(kind))drawBox(x,y,sx*.82,sy*.82,a,color('405f3b'))
     if(kind!=='roof')continue
     drawBox(x+2.3,y-3,sx+3,sy+3,a,color('45574b'))
     drawBox(x,y,sx+2.2,sy+2.2,a,color('616564'))
@@ -90,9 +90,7 @@ for(const r of roads.slice(2,4)){
 }
 for(const r of roads)if(r.median)line(r.p,r.median,color('94ae7e'))
 for(const outline of model.junctionContours || [])shape(outline,0,0,color('52595e'))
-for(const [i,route] of (model.exam||[]).entries()){
-    line(route.line,i?4.4:8.2,color(i?'f2c230':'e2572b'))
-}
+for(const route of model.exam||[])line(route.line,6.4,color('e2572b'))
 for(const route of model.tram)line(route,1.7,color('908477'))
 for(const stop of model.transport.stops)drawBox(...stop.point,5.75,5.75,0,color('356590'))
 for(const q of model.lamps||[]){

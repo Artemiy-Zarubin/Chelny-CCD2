@@ -262,7 +262,8 @@ def compile_overlay(scene):
     target = bytearray(data)
     left, top, w, h = [meta[k] for k in ('x0', 'y0', 'W', 'H')]
     assert all(v % 4 == 0 for v in (left, top, w, h)) and w * h == len(tile) * 2
-    assert 4000 < left < left + w < 8192 and 0 < top < top + h < 8192
+    # The roads and coast of the original city start further east on the shared map.
+    assert 0 <= left < left + w < 3900 and 0 <= top < top + h < 5900
     for j in range(h // 4):
         row = 113 + (top // 4 + j) * 16384 + left * 2
         target[row : row + 2 * w] = tile[j * 2 * w : (j + 1) * 2 * w]

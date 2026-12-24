@@ -67,6 +67,9 @@ def road_surface():
                 extension,
                 -0.007 if item['kind'] == 'link' else 0,
             )
+    from arterials import embankment
+
+    embankment()
     for pos in [(-2.2, 1183), (-550, 15)]:
         block('asphalt', *pos, H - 0.22, 19, 21, 0.41, pi / 3 if pos[1] > 100 else 0)
 
@@ -164,6 +167,7 @@ def layout():
     scene = dict(
         origin=SHIFT,
         extents=[W, L],
+        reduce=[ASIDE, REDUCE],
         junctionPads=[[*p, 2 * RAD[k] + 1, 2 * RAD[k] + 1, HEAD[k]] for k, (p, t, s) in STOP.items()],
         spawn=starts[0]['pose'],
         starts=starts,
@@ -250,6 +254,9 @@ def longmark(a, tag, p, t0, t1, width, raiseBy=0.024):
 
 def paint(a, model, index):
     from uturns import covered, gap_at, medians
+    from streetside import cracks, edged
+
+    cracks(a)
 
     by = defaultdict(list)
     crossings = defaultdict(list)
@@ -342,7 +349,7 @@ def paint(a, model, index):
                         lo = 5.4 if first else seg.length - span
                         hi = span if first else seg.length - 5.4
                         longmark(a, 'line', seg, max(0, lo), hi, 0.133)
-        for sign in [-1, 1]:
+        for sign in [-1, 1] if edged(r) else []:
             pts = offset(path, sign * (w - 0.12))
             gaps = (
                 [pt for pt, p in by[r['id']]] if sign > 0 or not r['one'] or r['kind'] == 'service' else []
@@ -403,7 +410,9 @@ def sign(index, a, tag, x, y, z, angle, size=1.0, height=2.61):
         'push',
         'essenpointer',
         'complex65',
+        'complex48',
         'chul',
+        'mash',
         'druz',
         'exam',
     ):
@@ -442,10 +451,16 @@ def signal_markings(a, model, index):
         a.line('line', at(5.1, left), at(5.1, w), 0.44, 0.027)
         pole = lamp['xyz']
         index.placed.append(pole)
+
+        def at_edge(i):
+            return abs(i * 0.86) < w and (lamp['one'] or abs(0.86 * i) >= max(0.71, lamp['median'] * 0.5))
+
         for i in range(-floor(w / 0.86), floor(w / 0.86) + 1):
             if not lamp['one'] and abs(0.86 * i) < max(0.71, lamp['median'] * 0.5):
                 continue
             a.line('zebra', at(0.36, i * 0.86), at(3.37, i * 0.86), 0.48, 0.027)
+            if at_edge(i + 1):
+                a.line('gold', at(0.36, i * 0.86 + 0.43), at(3.37, i * 0.86 + 0.43), 0.36, 0.026)
         yaw = atan2(v, u)
         sign(index, a, 'stopline', *at(7.08, w + 1.6), yaw, height=2.36)
         sign(
@@ -587,8 +602,6 @@ def equipment(a, model, index):
                             name = r.get('name', 'kamaz')
                             if r['id'] == 'SD' and j > 830:
                                 name = 'druz'
-                            if r['id'] == 'UP' and j > 943:
-                                name = 'push'
                             roadside(name, l - j if rev else j, height=3.35)
                     if r['id'] in ('M-', 'M+', 'T+', 'T-'):
                         roadside(

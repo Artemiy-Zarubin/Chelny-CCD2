@@ -23,7 +23,9 @@ SURFACE = {
     '@storeboards': ('Addresses', 'Boards', 'MI_BuildBanner_01', 'T_BuildBanner_01', 1.0),
     '@mir': ('Peace', 'Peace', 'MI_BuildBanner_01', 'T_BuildBanner_01', 1.0),
     '@quarter': ('Quarter', 'Quarter', 'MI_BuildBanner_01', 'T_BuildBanner_01', 1.0),
-    '@kerb': ('Concrete', 'concrete_floor_01', 'MI_BuildBanner_01', 'T_BuildBanner_01', 1.8),
+    '@panel48': ('GreyPanel', 'grey_panel', 'MI_BuildBanner_01', 'T_BuildBanner_01', 1.7),
+    '@number48': ('Number48', 'Number48', 'MI_BuildBanner_01', 'T_BuildBanner_01', 1.0),
+    '@kerb': ('Concrete', 'kerb_stone', 'MI_BuildBanner_01', 'T_BuildBanner_01', 1.8),
 }
 
 
@@ -54,11 +56,15 @@ def build(model, used, preview=None):
         import street_atlas
 
         street_atlas.design()
+    if '@number48' in used:
+        import complex48
+
+        complex48.design()
     for role, (name, file, material, tex, step) in SURFACE.items():
         if role not in used:
             continue
-        custom = role in ('@windows', '@retail', '@blues', '@mir', '@storeboards', '@quarter')
-        folder = Path("work/textures" if file in ("Boards", "Quarter") else "assets/textures")
+        custom = role in ('@windows', '@retail', '@blues', '@mir', '@storeboards', '@quarter', '@number48')
+        folder = Path("work/textures" if file in ("Boards", "Quarter", "Number48") else "assets/textures")
         path = folder / (file + '.png') if custom else SOURCE / (file + '.jpg')
         slug = 'Chelny' + name
         mt = 'MI_' + slug
@@ -70,6 +76,10 @@ def build(model, used, preview=None):
         url = (
             'https://ambientcg.com/view?id=Grass004'
             if file == 'city_lawn'
+            else 'https://polyhaven.com/a/rough_concrete'
+            if file == 'grey_panel'
+            else 'https://polyhaven.com/a/concrete_floor_01'
+            if file == 'kerb_stone'
             else 'tools/make_textures.py'
             if file == 'avenue_asphalt'
             else 'https://polyhaven.com/a/' + file

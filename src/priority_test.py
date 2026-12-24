@@ -50,7 +50,7 @@ def verify_rules(scene, pair, nav):
                 assert any(w > 0 for d, w in c['destinations'])
             total = sum(w for c in r['choices'] for d, w in c['destinations'])
             assert isclose(total, 1.0, abs_tol=0.00001)
-        ring = {n for n in ends if arms[n][0].startswith('Circle')}
+        ring = {n for n in ends if arms[n][0].startswith(('Circle', 'Ring'))}
         if ring:
             assert len(ring) == 2 and len(ends) == 3
             assert ring == {n for n, flag in ends.items() if flag}
@@ -90,7 +90,8 @@ def verify_rules(scene, pair, nav):
                 if arms[n][1]:
                     assert thru in positive[n], (arms[n], j['name'])
             totals['mall_priority_junctions'] += 1
-    assert len(at_ring) == 3 and len(inbound) == 7
+    # Three small rings of the 65th complex and three on Mashinostroitelnaya and Zalesny.
+    assert len(at_ring) == 6 and len(inbound) == 16
     assert totals['mall_priority_junctions'] == 4
     starts = {n for n in paths if arms[n][0] not in ('Dock', 'KamalCourt')}
 

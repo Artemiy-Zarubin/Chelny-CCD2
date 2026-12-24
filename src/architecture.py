@@ -295,6 +295,9 @@ def envelope(a, p, k, t, floors, d, seed, audit):
     )
     roof = plinth + floorHeight * floors
     color = rng.randrange(4) if not special else 0 if k == '49962272' else 1
+    if t.get('addr:housenumber', '').startswith('48/'):
+        # The complex is built of bare grey panels.
+        color = 2 * (seed % 2)
     shell = ['panel', 'ivory', 'parapet', 'cream2'][color]
     if k == HALL:
         shell = 'marble'
@@ -491,6 +494,8 @@ def envelope(a, p, k, t, floors, d, seed, audit):
 
 
 def build_footprints(a, model, collision, distances):
+    import complex48
+
     limits = world_clip(7)
     used = []
     for i, (ident, ns, t) in enumerate(ways):
@@ -502,6 +507,7 @@ def build_footprints(a, model, collision, distances):
         p = p.intersection(limits)
         if p.area < 27:
             continue
+        whole = p
         delta = p.distance(distances)
         if delta > 480 and p.area < 430:
             continue
@@ -528,6 +534,7 @@ def build_footprints(a, model, collision, distances):
         if t['building'] == 'construction' and floors > 14:
             floors = 5
         floors = max(1, min(30, floors))
+        sections = []
         for piece in parts(p):
             if piece.area < 27:
                 continue
@@ -547,17 +554,21 @@ def build_footprints(a, model, collision, distances):
             # Compact buildings stand level. Long blocks step along the street with the ground.
             a.anchor = spot if slope < 0.65 else 'follow'
             first = len(boxes)
+            records = model.setdefault('elevations', [])
+            known = len(records)
             a.hold()
-            height = envelope(
-                a, reduced, ident, t, floors, delta, i + 262, model.setdefault("elevations", [])
-            )
+            height = envelope(a, reduced, ident, t, floors, delta, i + 262, records)
             a.release(None if ident in CUSTOM or ident in SPECIAL else reduced, H + height - 1.6)
             if slope < 0.65 and len(boxes) > first:
                 model.setdefault('anchors', []).append([first, len(boxes), *spot])
             a.anchor = None
+            for record in records[known:]:
+                record['part'] = len(sections)
+            sections.append((reduced, height))
             model['buildings'].append(
                 dict(
                     osm=ident,
+                    part=len(sections) - 1,
                     name=t.get('name') or t.get('addr:housenumber', ''),
                     floors=floors,
                     height=round(height, 2),
@@ -567,4 +578,6 @@ def build_footprints(a, model, collision, distances):
                 )
             )
             used.append(reduced)
+        if len(sections) > 1 and ident in complex48.ARCHES:
+            complex48.archway(a, whole, sections, complex48.ARCHES[ident], floors)
     return used

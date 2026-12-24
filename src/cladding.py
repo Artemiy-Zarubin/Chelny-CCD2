@@ -31,7 +31,7 @@ COLORS = {
     'tile': '#b59d89',
     'pink': '#ba806f',
     'rust': '#993e2e',
-    'plinth': '#705345',
+    'plinth': '#47484b',
     'pavement': '#a7a69e',
     'line': '#f3f4ea',
     'gold': '#e7bd53',

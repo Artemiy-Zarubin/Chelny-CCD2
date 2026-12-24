@@ -17,11 +17,13 @@ def frontages(a, model, index, homes, paving):
 
     count = 0
     meters = 0.0
-    byid0 = {b['osm']: Polygon(b['outline']) for b in model['buildings'] if b.get('outline')}
+    byid0 = {
+        (b['osm'], b.get('part', 0)): Polygon(b['outline']) for b in model['buildings'] if b.get('outline')
+    }
     for rec in model['elevations']:
         if not any(rec.get(tag) for tag in ('entry_nodes', 'estimated_entries', 'shopfronts')):
             continue
-        p = byid0[rec['osm']]
+        p = byid0[rec['osm'], rec.get('part', 0)]
         entrances = [(d, True) for d in rec.get('shopfronts', [])] + [
             (d, False) for tag in ('entry_nodes', 'estimated_entries') for d in rec.get(tag, [])
         ]
@@ -143,16 +145,15 @@ def courtyards(model, index, tree, limit, clearance, foot, free):
         ]
     )
     plots = {}
+    from complex48 import zone
+
+    home48 = zone()
     for b in model['buildings']:
         if not b.get('outline') or b['floors'] < 3:
             continue
         poly = Polygon(b['outline'])
-        if (
-            poly.centroid.x < 1160
-            or poly.centroid.y < 2090
-            or poly.centroid.x > 3160
-            or poly.centroid.y > 3540
-        ):
+        spot = poly.centroid
+        if not (1160 <= spot.x <= 3160 and 2090 <= spot.y <= 3540 or home48.contains(spot)):
             continue
         plots[b['osm']] = poly
     totals = Counter()

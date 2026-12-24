@@ -26,6 +26,9 @@ PD = (-626.0, 620.0)
 MD = (-606.0, -1637.0)
 OD = (-124.0, -1912.0)
 CB = (-1686.0, -610.0)
+TK = (-1689.1, 2.1)
+AC = (-443.9, 2532.2)
+UT = (310.6, 3195.9)
 SURVEY = {
     'ST': (WEST, 32, 28, 90, 'syu', 'tufana', 24.0),
     'BM': (SOUTH, 30, 27, -30, 'bel', 'mira', 27.0),
@@ -46,6 +49,9 @@ SURVEY = {
     'MD': (MD, 33, 28, 60, 'mira', 'druz', 28.0),
     'OD': (OD, 32, 28, 60, 'mos', 'druz', 28.0),
     'CB': (CB, 32, 25, 90, 'chul', 'bel', 27.0),
+    'TK': (TK, 32, 26, 90, 'chul', 'tufana', 30.0),
+    'AC': (AC, 32, 25, 60, 'chul', 'avto', 28.0),
+    'UT': (UT, 28, 25, 60, 'usman', 'tat', 22.0),
 }
 STOP = {k: r[:3] for k, r in SURVEY.items()}
 HEAD = {k: radians(r[3]) for k, r in SURVEY.items()}

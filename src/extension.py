@@ -120,17 +120,10 @@ def western():
         bend=0,
     )
     cut = closest('VS', (-650, 550))
-    band(
-        'UP',
-        [top, (-1241, 332), (-1233, 414), (-1222, 458), (-1034, 797), (-690, 599), cut],
-        4,
-        None,
-        None,
-        'usman',
-        [41659086, 29435968],
-        median=0.64,
-        bend=58,
-    )
+    usman = [p for p in series([41659086])[::-1] if dist(p, top) > 60]
+    band('UP', [top, *usman], 4, None, None, 'usman', [41659086], median=0.64, bend=40)
+    corner = closest('UP', (-1034, 797))
+    band('PU', [corner, (-690, 599), cut], 4, None, None, 'push', [29435968], median=0.64, bend=58)
     band(
         'SD',
         [SB, (-813, -748), (-800, -906), (-801, -1415), (-763, -1512), MD],
@@ -322,6 +315,9 @@ def courtyards():
     for code, pts in [('BrickGate', parts[:2]), ('BrickLink', parts[4:6])]:
         path = service(code, [k], False, 5.53, 20, pts)
         path['residential'] = True
+    import complex48
+
+    complex48.drives()
     assert {r['id'] for r in roads if r.get('residential')} == COURTS
 
 
@@ -334,6 +330,9 @@ def eastside():
     from outskirts import build
 
     build()
+    from arterials import build as surveyed
+
+    surveyed()
     infill()
     courtyards()
     market()

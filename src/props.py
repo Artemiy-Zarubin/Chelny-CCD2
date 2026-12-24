@@ -21,6 +21,9 @@ ADDITIONS = [
     ),
     ('shrub', 'Foliage/Teucrium/SM_TeucriumBush', (2.5984, 2.7762, 1.5508), (-0.1078, -0.0271, 0.6198)),
     ('canopy', 'Foliage/Tree_01/SM_Tree_01', (16.4658, 16.2754, 14.2396), (0.1482, -0.1824, 7.025)),
+    ('birch', 'Foliage/SM_Populus/SM_Populus_lod0', (1.97, 2.11, 3.87), (0.037, -0.046, 1.931)),
+    ('linden', 'Foliage/Platan/SM_Platan_lod0', (4.16, 4.11, 6.92), (0.0, 0.0, 3.461)),
+    ('spruce', 'Foliage/Cypress/SM_Cypress_Lod0', (1.64, 1.63, 8.13), (-0.038, -0.016, 4.065)),
 ]
 for key, group, num in [
     ('speed40', 'Prohibition', '274_40'),

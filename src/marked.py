@@ -67,6 +67,9 @@ def draw(a, model, index):
         for i in range(count):
             right = low + (i + 0.5) * (high - low) / count
             a.line('zebra', at(-1.9, right), at(1.9, right), 0.45, 0.03)
+            if i + 1 < count:
+                gap = right + (high - low) / count / 2
+                a.line('gold', at(-1.9, gap), at(1.9, gap), 0.4, 0.029)
         yaw = atan2(v, u)
         # Traffic keeps right: +1 drives along the axis on its right side, -1 comes back.
         ways = [1] if r['one'] else [1, -1] if low < 0 < high else [1 if high > 0 else -1]

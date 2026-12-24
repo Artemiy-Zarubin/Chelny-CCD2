@@ -3,6 +3,7 @@
 from collections import defaultdict
 from heapq import heappop, heappush
 import json
+import re
 from pathlib import Path
 
 from scene import *
@@ -18,7 +19,37 @@ STREETS = {
     'SA': 'пр. Сююмбике',
     'SS': 'пр. Сююмбике',
     'Syu': 'пр. Сююмбике',
-    'VN': 'пр. Вахитова',
+    'VahW': 'пр. Вахитова',
+    'VahE': 'пр. Вахитова',
+    'AvtW': 'пр. Автозаводский',
+    'AvtE': 'пр. Автозаводский',
+    'YasE': 'пр. Яшьлек',
+    'YasW': 'пр. Яшьлек',
+    'Chu': 'пр. Чулман',
+    'ChuYas': 'пр. Яшьлек',
+    'Mash': 'ул. Машиностроительная',
+    'DruUp': 'ул. Машиностроительная',
+    'CloSE': 'ул. Машиностроительная',
+    'CloNW': 'ул. Машиностроительная',
+    'CloES': 'ул. Машиностроительная',
+    'CloSW': 'пр. Х. Туфана',
+    'CloNE': 'пр. Х. Туфана',
+    'CloEN': 'пр. Х. Туфана',
+    'Tuf': 'пр. Х. Туфана',
+    'TC': 'пр. Х. Туфана',
+    'US': 'пр. Х. Туфана',
+    'Dru': 'пр. Дружбы Народов',
+    'MOS': 'пр. Московский',
+    'BO': 'пр. Московский',
+    'OBF': 'пр. Р. Беляева',
+    'BL': 'пр. Р. Беляева',
+    'BelE': 'пр. Р. Беляева',
+    'A1': 'пр. Автозаводский',
+    'A2': 'пр. Автозаводский',
+    'AvtMash': 'ул. Машиностроительная',
+    'MashAvt': 'пр. Автозаводский',
+    'TN': 'ул. Татарстан',
+    'Tat': 'ул. Татарстан',
     'VK': 'пр. Вахитова',
     'VAH': 'пр. Вахитова',
     'A3': 'пр. Автозаводский',
@@ -29,6 +60,14 @@ STREETS = {
 
 
 POCKETS = {'Pturn', 'PolyE', 'Yturn', 'Ymid', 'Ysouth', 'MosE', 'MosW', 'MosK'}
+
+
+def pocket(code):
+    return code in POCKETS or re.fullmatch(r'U\d+', code) is not None
+
+
+def ring(code):
+    return code.startswith(('Circle', 'Ring'))
 
 
 def street(code):
@@ -137,18 +176,32 @@ def solve(scene, pair, meta):
             light = net.signals.get(link['sink'])
             if light:
                 totals['signals'] += 1
-            pocket = after['code'] in POCKETS
+            side = pocket(after['code'])
             back = (
                 abs(angle) > 2.5
-                or link['code'] in POCKETS
+                or pocket(link['code'])
                 or (after['code'] == link['code'] and after['sign'] != link['sign'])
             )
             kind = (
                 'разворот' if back else 'направо' if angle < -0.79 else 'налево' if angle > 0.79 else None
             )
-            if pocket or (kind == 'налево' and not light and street(link['code']) == street(after['code'])):
+            if side or (kind == 'налево' and not light and street(link['code']) == street(after['code'])):
                 kind = None
             assert not (light and kind == 'налево'), (route['id'], link['code'], after['code'])
+            goal = street(after['code'])
+            exits = 0
+            if ring(link['code']):
+                kind = None
+            elif ring(after['code']):
+                kind = 'кольцо'
+                for m in range(k + 1, len(nodes) - 1):
+                    onward = net.next[net.links[nodes[m]]['sink']]
+                    exits += any(not ring(net.links[t]['code']) for t in onward)
+                    if not ring(net.links[nodes[m + 1]]['code']):
+                        goal = street(net.links[nodes[m + 1]]['code'])
+                        break
+            elif kind is None and not side and not light and goal and goal != street(link['code']):
+                kind = 'съезд'
             if kind:
                 totals[kind] += 1
                 steps.append(
@@ -156,7 +209,8 @@ def solve(scene, pair, meta):
                         do=kind,
                         signal=bool(light),
                         source=street(link['code']),
-                        target=street(after['code']),
+                        target=goal,
+                        **({'exit': exits} if exits else {}),
                         code=[link['code'], after['code']],
                         at=round(totals['metres']),
                         point=[round(v, 1) for v in link['pts'][-1][:2]],
@@ -174,6 +228,7 @@ def solve(scene, pair, meta):
                 right=totals['направо'],
                 left=totals['налево'],
                 uturns=totals['разворот'],
+                rings=totals['кольцо'],
                 closed=closed,
                 steps=steps,
                 line=[list(p) for p in LineString(line).simplify(0.6).coords],

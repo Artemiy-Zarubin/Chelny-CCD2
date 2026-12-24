@@ -16,19 +16,21 @@ origin = ['506642101', '506642102', '506642103', '506642106']
 ox, oy = [sum(point(i)[k] for i in origin) / 4 for k in (0, 1)]
 th = ROTATION
 H = FIT['bridge_rise_m']
-SHIFT = (2960, 1490, 1170)
-W = 1490
+SHIFT = (-2374, 1490, -1290)
+W = 2110
 L = 3190
 ROT = pi / 6
 REDUCE = 1310.0
+ASIDE = 15.0
 
 
 def project(x, y):
-    return cos(ROT) * x - sin(ROT) * y, sin(ROT) * x + cos(ROT) * y - REDUCE
+    return cos(ROT) * x - sin(ROT) * y - ASIDE, sin(ROT) * x + cos(ROT) * y - REDUCE
 
 
 def invert(u, v):
-    return cos(ROT) * u + sin(ROT) * (v + REDUCE), -sin(ROT) * u + cos(ROT) * (v + REDUCE)
+    u, v = u + ASIDE, v + REDUCE
+    return cos(ROT) * u + sin(ROT) * v, -sin(ROT) * u + cos(ROT) * v
 
 
 def world_clip(m=0):

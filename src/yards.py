@@ -91,10 +91,10 @@ def court(a, p, k, t, blocker):
         fence(a, p, 'fir', 3.31, True, blocker)
 
 
-def play(a, p, k, blocker):
+def play(a, p, k, blocker, variant=0):
     x, y, L, W, yaw = bounds(p)
     u, v = cos(yaw), sin(yaw)
-    seed = int(k)
+    seed = int(k) + variant
     rand = Random(seed)
     q = polylabel(p, tolerance=0.12)
 
@@ -185,11 +185,15 @@ def play(a, p, k, blocker):
 
 
 def build(a, model, index, houses, paved):
-    zone = box(1980, 2720, 2729, 3450).union(box(2430, 2326, 3103, 2900)).intersection(world_clip(5))
+    import complex48
+
+    home48 = complex48.zone()
+    zone = box(1980, 2720, 2729, 3450).union(box(2430, 2326, 3103, 2900)).union(home48)
+    zone = zone.intersection(world_clip(5))
     mask = unary_union(
         [
             index.exclusion.intersection(zone).buffer(0.712),
-            *[rect(b['x'], b['y'], b['yaw'], 5.153, 2.66) for b in model['staticCars']],
+            *[rect(b['x'], b['y'], b['yaw'], 5.153, 2.66) for b in model['staticCars'] + model['yardCars']],
             *[b.buffer(0.56) for b in houses if zone.intersects(b)],
             *[
                 LineString(q['p']).buffer(1.74)
@@ -199,13 +203,17 @@ def build(a, model, index, houses, paved):
             *[
                 LineString(v).buffer(2.85 if car else 0.874, quad_segs=2)
                 for _, v, car in model['paths']
-                if 1910 < v[0][0] < 3210 and 2180 < v[0][1] < 3500
+                if 1910 < v[0][0] < 3210 and 2180 < v[0][1] < 3500 or home48.contains(Point(v[0][:2]))
             ],
         ]
     )
     records = []
     for k, n, t in ways:
         kind = t.get('leisure')
+        if t.get('natural') == 'sand':
+            kind = 'playground'
+        elif kind == 'ice_rink':
+            kind = 'pitch'
         if kind not in ('playground', 'fitness_station', 'pitch', 'track') or len(n) < 4 or n[0] != n[-1]:
             continue
         p = Polygon([local(i) for i in n]).buffer(0)

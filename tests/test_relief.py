@@ -27,11 +27,11 @@ class Relief(unittest.TestCase):
     def test_reference_and_range(self):
         self.assertAlmostEqual(relief.lift(0, 0), 0, delta=0.01)
         self.assertLess(relief.lift(894, 3835), -20)
-        u, v = np.meshgrid(np.arange(-1480, 1481, 40.0), np.arange(-3180, 3181, 40.0))
+        u, v = np.meshgrid(np.arange(-2080, 2081, 40.0), np.arange(-3180, 3181, 40.0))
         x = relief.CA * u + relief.SA * (v + relief.REDUCE)
         y = -relief.SA * u + relief.CA * (v + relief.REDUCE)
         heights = relief.lifts(x.ravel(), y.ravel())
-        self.assertTrue(-40 < heights.min() < -25 and heights.max() < 5)
+        self.assertTrue(-62 < heights.min() < -48 and heights.max() < 5)
 
     def test_unreal_rotation(self):
         def world(v):

@@ -7,10 +7,11 @@ from shapely import STRtree, prepare
 from architecture import polygon
 from parked import car
 from carpet import flat_rect
+import complex48
 
 LOTS = set(
     '124950848 1205911398 1205911385 1205911386 1205976799 983580190 1205911356 1205324568 1205911384 1205911388 983580193 1205911405 1286749890 1205029551 1205029554 1205029560 1505387325'.split()
-)
+) | set(complex48.LOTS)
 
 
 def rect(x, y, yaw, length, width):
@@ -40,6 +41,8 @@ def bounds(pad):
 
 
 def populate(a, model, index, houses, paved):
+    home = complex48.zone().buffer(160)
+    prepare(home)
     quiet = STRtree(
         [
             *houses,
@@ -48,14 +51,13 @@ def populate(a, model, index, houses, paved):
             *[
                 LineString(v).buffer(2.56 if car else 1.074, quad_segs=3)
                 for _, v, car in model['paths']
-                if 1180 < v[0][0] < 3280 and 2050 < v[0][1] < 3650
+                if 1180 < v[0][0] < 3280 and 2050 < v[0][1] < 3650 or home.contains(Point(v[0][:2]))
             ],
             *[
                 flat_rect(b)
                 for b in boxes
                 if b[0] in ('streetlight', 'bench', 'pole', 'rail', 'stop', 'trash', 'steps')
-                and b[1] > 1250
-                and b[2] > 2060
+                and (b[1] > 1250 and b[2] > 2060 or home.contains(Point(b[1], b[2])))
             ],
         ]
     )

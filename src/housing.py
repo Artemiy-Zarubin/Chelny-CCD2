@@ -28,6 +28,8 @@ def typology(k, t, floors):
         'rel16300625_729110477',
     ):
         return 'curtain' if floors > 12 else 'ochre'
+    if id.startswith('48/') and floors >= 5 and t.get('building') == 'apartments':
+        return 'panel'
     if id.startswith(('63/', '69/')) and floors >= 9:
         return 'ochre'
     if id in (

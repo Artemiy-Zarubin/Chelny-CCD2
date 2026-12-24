@@ -62,7 +62,7 @@ async function mount(){
   mesh.castShadow=!['Blacktop','Patch','Pavers','Lawn','Concrete'].some(key=>mat.endsWith(key))
   scene.add(mesh)
  }
- const blocks=[],trees=[]
+ const blocks=[],trees=[],cones=[]
  let seed=873
  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
  function box(x,y,z,w,l,h,t,c){blocks.push([place(x,y,z),t,w,h,l,c])}
@@ -71,6 +71,20 @@ async function mount(){
    for(let i=0;i<5;i++){
     const q=(.32+.1*rand())*w
     trees.push([place(x+Math.cos(i*2.4)*w*.22,y+Math.sin(i*2.4)*w*.22,z+h*(.12*rand())),i,q,h*.56,q*.98,new T.Color().setHSL(.24+rand()*.05,.37+rand()*.27,.17+rand()*.097)])
+   }
+   continue
+  }
+  if(role==='spruce'){
+   box(x,y,z-h*.42,.24,.24,h*.16,t,0x5d4b3b)
+   for(let i=0;i<5;i++)cones.push([place(x,y,z-h*.24+h*.155*i),i,w*(.54-.085*i),h*.27,w*(.54-.085*i),new T.Color().setHSL(.33+rand()*.03,.3+rand()*.1,.13+rand()*.05)])
+   continue
+  }
+  if(role==='birch'||role==='linden'){
+   const pale=role==='birch'
+   box(x,y,z-h*.2,pale?.2:.24,pale?.2:.24,h*.6,t,pale?0xd8d6cd:0x5f5346)
+   for(let i=0;i<9;i++){
+    const f=i/8,q=(pale?.25:.33)*w*(1-.42*Math.abs(f-.38))
+    trees.push([place(x+Math.cos(i*2.4)*w*.17,y+Math.sin(i*2.4)*w*.17,z+h*(-.2+.6*f)),i,q,h*(pale?.13:.15),q,new T.Color().setHSL((pale?.2:.24)+rand()*.04,.34+rand()*.16,(pale?.25:.19)+rand()*.08)])
    }
    continue
   }
@@ -110,6 +124,7 @@ async function mount(){
  }
  draw(blocks,new T.BoxGeometry(1,1,1))
  draw(trees,new T.IcosahedronGeometry(1,1))
+ draw(cones,new T.ConeGeometry(1,1,9))
  r.render(scene,camera)
  document.body.dataset.ready='true'
 }

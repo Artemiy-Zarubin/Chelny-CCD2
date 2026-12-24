@@ -47,6 +47,10 @@ def check(s, pair, meta):
     shapes = [rect(b['x'], b['y'], b['yaw'], max(b['length'], 4.65), 2.11) for b in cars]
     assert all(r['bays'] > 0 and r['placed'] <= r['bays'] for r in rows)
     assert sum(r['placed'] for r in rows) == len(shapes)
+    # Cars beside the yard drives obey the same clearances as the cars in marked bays.
+    cars = cars + s['yardCars']
+    shapes += [rect(b['x'], b['y'], b['yaw'], max(b['length'], 4.65), 2.11) for b in s['yardCars']]
+    assert len(s['yardCars']) > 100
     assert all(cars[i]['length'] < 4.64 for i in range(len(cars)))
     main = STRtree(
         [

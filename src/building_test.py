@@ -13,8 +13,12 @@ from math import degrees
 
 
 def geometry(s):
-    houses = {b['osm']: b for b in s['buildings']}
-    elevations = {r['osm']: r for r in s['elevations']}
+    def key(row):
+        # A drive under a house splits it into parts, each part has its own walls and doors.
+        return row['osm'] + (f"/{row['part']}" if row.get('part') else '')
+
+    houses = {key(b): b for b in s['buildings']}
+    elevations = {key(r): r for r in s['elevations']}
     expected = {
         '52106038',
         '55483336',
@@ -41,7 +45,7 @@ def geometry(s):
     assert Counter({k: v.get('murals', 0) for k, v in elevations.items() if v.get('murals')}) == {
         '55483336': 1
     }
-    candidates = {k: byid[k][1].get('building:levels') for k in elevations}
+    candidates = {k: byid[k.split('/')[0]][1].get('building:levels') for k in elevations}
     walls = {k: Polygon(houses[k]['outline']) for k in elevations}
     count = 0
     worst = 0.0
@@ -54,7 +58,7 @@ def geometry(s):
         lift[data['style']] += 1
         if levels and levels.isdigit():
             assert houses[k]['floors'] == int(levels), (k, levels)
-        outline = Polygon([local(i) for i in byid[k][0]]).buffer(0)
+        outline = Polygon([local(i) for i in byid[k.split('/')[0]][0]]).buffer(0)
         if k in expected:
             assert p.area / outline.area > 0.953, (k, p.area, outline.area)
         for door in data.get('entry_nodes', []):

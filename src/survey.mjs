@@ -11,12 +11,12 @@ const model=JSON.parse(fs.readFileSync('../work/preview.json','utf8'))
 const pose=model.views?.[profile]??views[profile]
 if(!pose)throw Error(profile)
 const [x0,y0,z0,tx,ty,tz]=pose
-const h=Math.hypot(tx-x0,ty-y0)
+const h=Math.hypot(tx-x0,ty-y0),eye=Math.max(1,views[profile][2]-7.2)
 const u=(tx-x0)/h,v=(ty-y0)/h
 function inside(x,y,r=0){
  const dx=x-x0,dy=y-y0
  const ahead=dx*u+dy*v
- return ahead+r+z0*2>0&&Math.hypot(dx,dy)<645+r&&Math.abs(dx*v-dy*u)<1.40*(Math.max(0,ahead)+r+1.35*z0)+r
+ return ahead+r+eye*2>0&&Math.hypot(dx,dy)<645+r&&Math.abs(dx*v-dy*u)<1.40*(Math.max(0,ahead)+r+1.35*eye)+r
 }
 const files={'MI_ChelnyCladding':'../work/cladding.png'}
 for(const [material,path] of Object.entries(model.images))files[material]='../'+path
@@ -32,8 +32,7 @@ for(const piece of model.batches){
  let idx=0
  for(let j=0;j<n;j+=4){
   const px=x+.01*src.readFloatLE(pos+j*12),py=y-.01*src.readFloatLE(pos+j*12+4)
-  const dx=src.readFloatLE(pos+(j+3)*12)-src.readFloatLE(pos+j*12),dy=src.readFloatLE(pos+(j+3)*12+4)-src.readFloatLE(pos+j*12+4)
-  const span=Math.hypot(dx,dy)*.01
+  const span=.01*Math.max(...[1,2,3].map(i=>Math.hypot(src.readFloatLE(pos+(j+i)*12)-src.readFloatLE(pos+j*12),src.readFloatLE(pos+(j+i)*12+4)-src.readFloatLE(pos+j*12+4))))
   if(!inside(px,py,span))continue
   if(span<.7&&Math.hypot(px-x0,py-y0)>215)continue
   for(let i=0;i<4;i++){

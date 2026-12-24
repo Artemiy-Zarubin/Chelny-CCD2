@@ -70,12 +70,32 @@ class SourceData(unittest.TestCase):
         with self.assertRaises(bmap.FormatError):
             bmap.loads(blob + b'x')
 
+    def test_complex_48_is_complete(self):
+        """Every apartment house of the complex in OSM is on the map and has its number plate."""
+        import complex48
+        from scene import Polygon, local, project, ways, world_clip
+
+        area = world_clip(7)
+        found = {}
+        for ident, nodes, tags in ways:
+            number = tags.get('addr:housenumber', '')
+            if number.startswith('48/') and tags.get('building') == 'apartments':
+                shape = Polygon([local(n) for n in nodes])
+                self.assertTrue(area.contains(shape), number)
+                found[number] = project(*shape.centroid.coords[0])
+        self.assertEqual(len(found), 18)
+        self.assertLessEqual(set(found), set(complex48.HOUSES))
+        self.assertEqual(len({complex48.plate(n) for n in complex48.HOUSES}), len(complex48.HOUSES))
+        for ids in (*complex48.DRIVES.values(), *complex48.SIDE.values()):
+            self.assertLessEqual({str(k) for k in ids}, {w[0] for w in ways})
+
     def test_texture_sources(self):
         from finishes import SURFACE
         from PIL import Image
 
         for role, (_, name, *_) in SURFACE.items():
-            if name in ('Boards', 'Quarter'):
+            if name in ('Boards', 'Quarter', 'Number48'):
+                # Drawn during the build into work/textures.
                 continue
             path = Path(f'assets/cc0/{name}.jpg')
             if not path.exists():

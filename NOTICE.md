@@ -39,6 +39,8 @@
 | `grass004.jpg` | [ambientCG · Grass 004](https://ambientcg.com/view?id=Grass004) |
 | `city_lawn.jpg` | Производная от Grass 004, [make_textures.py](tools/make_textures.py) |
 | `avenue_asphalt.jpg` | Создана программно, [make_textures.py](tools/make_textures.py) |
+| `grey_panel.jpg` | Производная от Rough Concrete, [make_textures.py](tools/make_textures.py) |
+| `kerb_stone.jpg` | Производная от Concrete Floor 01, [make_textures.py](tools/make_textures.py) |
 
 Условия поставщиков опубликованы на страницах [Poly Haven](https://polyhaven.com/license) и [ambientCG](https://docs.ambientcg.com/license/). В репозиторий включены непосредственно используемые изображения материалов.
 
@@ -46,11 +48,11 @@
 
 ## Учебные маршруты
 
-Порядок улиц в [exam.json](data/exam.json) взят со схем учебного центра «Лидер», согласованных с РЭО ГИБДД г. Набережные Челны. [Страница источника](http://www.lider16.ru/skhema-marshrutov). Изображения схем в репозиторий не включены.
+Порядок улиц в [exam.json](data/exam.json) взят со схем учебного центра «Лидер», согласованных с РЭО ГИБДД г. Набережные Челны ([страница источника](http://www.lider16.ru/skhema-marshrutov)), и из открытых видеозаписей проездов автоинструкторов на Rutube. Ссылки указаны у каждого маршрута. Изображения схем и кадры видео в репозиторий не включены.
 
 ## Визуальные ориентиры
 
-Внешние фотографии использовались для сверки цветов, этажности, ритма фасадов и расположения входов. В репозитории нет копий этих фотографий.
+Внешние фотографии, уличные панорамы и спутниковые снимки использовались только для просмотра: сверялись цвета, этажность, ритм фасадов, породы деревьев, ограждения и состояние асфальта. Координаты, текстуры и изображения из них не переносились. В репозитории нет копий этих материалов.
 
 - [Питерский квартал, фотографии стройки](https://realty.yandex.ru/naberezhnye_chelny/kupit/novostrojka/piterskij-kvartal-2786600/hod-stroytelstva/) и [описание проекта](https://m2.ru/naberezhnyye-chelny/novostroyki/zhk-piterskii-kvartal-10193/)
 - [27-й комплекс](https://nashichelny.ru/avtozavod/27), [52-й комплекс](https://nashichelny.ru/avtozavod/52#52_34) и [63-й комплекс](https://nashichelny.ru/avtozavod/63)

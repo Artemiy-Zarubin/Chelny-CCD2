@@ -34,13 +34,13 @@ def noise(rng, cells, octaves=4, gain=0.5):
 def asphalt():
     """Six metres of worn avenue surface: aggregate, bitumen tone, old repairs and faint joints."""
     rng = np.random.default_rng(1611)
-    tone = 77 + 1.7 * noise(rng, 3, 3) + 1.5 * noise(rng, 14, 3)
+    tone = 99 + 2.6 * noise(rng, 3, 3) + 2.0 * noise(rng, 14, 3)
     stones = rng.standard_normal((SIZE, SIZE)).astype(np.float32)
     fine = stones
     blurred = (fine + np.roll(fine, 1, 0) + np.roll(fine, 1, 1) + np.roll(fine, (1, 1), (0, 1))) / 2
     tone += 7.5 * blurred + 4.0 * np.maximum(0, blurred - 1.2) * 3 - 5.0 * np.maximum(0, -blurred - 1.3) * 2
     tint = noise(rng, 5, 2)
-    rgb = np.stack([tone + 0.2 * tint, tone + 0.4, tone + 0.8 - 0.2 * tint], -1)
+    rgb = np.stack([tone + 2.2 + 0.3 * tint, tone + 0.6, tone - 3.0 - 0.3 * tint], -1)
     return Image.fromarray(np.clip(np.rint(rgb), 0, 255).astype(np.uint8))
 
 
@@ -67,8 +67,31 @@ def lawn():
     return Image.fromarray(np.clip(np.rint(sheet * 0.93), 0, 255).astype(np.uint8))
 
 
+def kerb():
+    """Light grey precast kerbs from the CC0 concrete floor, evened out and nearly colourless."""
+    source = Image.open(ROOT / 'assets/cc0/concrete_floor_01.jpg').convert('RGB')
+    grey = np.asarray(source).astype(np.float64) @ np.array([0.3, 0.59, 0.11])
+    tone = 161 + (grey - grey.mean()) * 0.85
+    rgb = np.stack([tone + 1.5, tone + 0.5, tone - 3.5], -1)
+    return Image.fromarray(np.clip(np.rint(rgb), 0, 255).astype(np.uint8))
+
+
+def panel():
+    """Bare grey wall panels of the 1980s from the CC0 rough concrete."""
+    source = Image.open(ROOT / 'assets/cc0/rough_concrete.jpg').convert('RGB')
+    grey = np.asarray(source).astype(np.float64) @ np.array([0.3, 0.59, 0.11])
+    tone = 158 + (grey - grey.mean()) * 0.8
+    rgb = np.stack([tone + 0.5, tone, tone - 2.5], -1)
+    return Image.fromarray(np.clip(np.rint(rgb), 0, 255).astype(np.uint8))
+
+
 if __name__ == '__main__':
-    for name, make in (('avenue_asphalt', asphalt), ('city_lawn', lawn)):
+    for name, make in (
+        ('avenue_asphalt', asphalt),
+        ('city_lawn', lawn),
+        ('kerb_stone', kerb),
+        ('grey_panel', panel),
+    ):
         path = ROOT / 'assets/cc0' / (name + '.jpg')
         make().save(path, quality=92, subsampling=0, optimize=True)
         print(path.relative_to(ROOT), path.stat().st_size // 1024, 'KB')

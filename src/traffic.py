@@ -26,6 +26,8 @@ def divide(model):
     for r in model['roads']:
         if 'joins' in r:
             groups[key(r['p'][0])] = groups[key(r['p'][-1])] = key(r['joins'])
+        for end, point in r.get('meets', {}).items():
+            groups[key(r['p'][int(end)])] = key(point)
     for r in model['roads']:
         start = 0
         turns = {key(u['point']) for u in r.get('uturns', ())}
@@ -57,14 +59,15 @@ def divide(model):
             middle = part(pts, a, b)
             pinch = r.get('pinch') if j == len(r['p']) - 1 else None
             if pinch:
-                # Three lanes narrow to the two lanes of the ring before the yield line.
-                lane = r['width'] / r['n']
+                # Three or four lanes narrow to the two lanes of the ring before the yield line.
+                drop = r.get('drop', 1)
+                lane = r['width'] / r['n'] * drop
                 line = LineString(middle)
                 assert r['one'] and line.length > pinch + 60, (r['id'], line.length)
                 near = offset(list(substring(line, line.length - pinch, line.length).coords), -lane / 2)
                 middle = list(substring(line, 0, line.length - pinch - 9).coords)
                 joint = (*line.interpolate(line.length - pinch - 4.5).coords[0][:2], H)
-                spec = dict(r, n=r['n'] - 1, width=r['width'] - lane)
+                spec = dict(r, n=r['n'] - drop, width=r['width'] - lane)
                 pieces.append(
                     {**spec, 'p': split(near, 9.0), 'ends': [key(joint), endpoints[1]], 'trim': [0, b]}
                 )

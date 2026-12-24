@@ -129,6 +129,10 @@ def sign(key):
 
 
 def plate(key):
+    if key.startswith('48/'):
+        from complex48 import plate as local
+
+        return local(key)
     if key in extensions:
         from street_atlas import addresses
 

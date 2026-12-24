@@ -26,6 +26,12 @@ def build(full=True, preview=False):
     homes = architecture.build_footprints(a, scene, boundary, index.highway)
     assert architecture.SPECIAL <= {r['osm'] for r in scene['buildings']}
     district_detail.streets(a, scene, index, homes)
+    from streetside import fences
+
+    fences(a, scene, index)
+    import landmarks
+
+    landmarks.build(a, scene, index)
     from carpet import carriageways
 
     carriageways(a, scene)

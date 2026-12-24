@@ -3,6 +3,7 @@
 from collections import defaultdict
 from math import hypot
 from network import key
+import complex48
 from shapely.geometry import LineString
 
 QUIET = {
@@ -34,7 +35,11 @@ APPROACH = {
 VP_COURTS = set(
     'PineWay Clearway Sports Lime AmberEast Acacia Rainbow Playground63 Lower Western63 Cherry Park63 Sunrise BrickIn BrickFront BrickSouth Blossom BrickGate BrickLink'.split()
 )
-COURTS = VP_COURTS | {'Mosaic', 'MosaicWest', 'Amber', 'School', 'SchoolEast', 'PolyCourt', 'ArchCourt'}
+COURTS = (
+    VP_COURTS
+    | {'Mosaic', 'MosaicWest', 'Amber', 'School', 'SchoolEast', 'PolyCourt', 'ArchCourt'}
+    | complex48.CODES
+)
 SPINES = {
     'KBack',
     'PolySide',
@@ -48,6 +53,8 @@ SPINES = {
     'Kamal',
     'Kutuy',
     'Essen',
+    'Dom48',
+    'Side48',
 }
 CONTINUATIONS = {'SyuLastTurn', 'Yreturn'}
 HGV_FREE = (
@@ -168,11 +175,28 @@ def preferred(arms):
     }
 
 
+# Share of traffic that chooses a street, relative to the plain straight-or-turn split.
+# Vakhitova ends at Chulman and the ramps have one lane each, so fewer cars head there.
+DEMAND = {
+    'VahW-': 0.35,
+    'TatW-': 0.5,
+    'TufE+': 0.6,
+    'CloSE': 2.6,
+    'CloNE': 2.2,
+    'CloES': 0.6,
+    'U41576407': 6.0,
+    'U45031998': 3.0,
+    'U1014025515': 4.0,
+    'U41576440': 3.0,
+}
+
+
 def transfer_cost(source, target, turn, default):
     a = source['spec']['id']
     b = target['spec']['id']
     if a == b:
         return default
+    default *= DEMAND.get(b, 1.0)
     if b in ('BreadIn', 'BreadOut') and a in ('Y+', 'M3+'):
         return 0.0
     if a == 'BreadRow' and b == 'BreadLoop':
@@ -200,7 +224,7 @@ def transfer_cost(source, target, turn, default):
     if b == 'Yaccess':
         return 0.21
     if target['spec']['kind'] == 'turn':
-        return 0.068
+        return 0.068 * DEMAND.get(b, 1.0)
     if target['spec']['kind'] == 'service' and source['spec']['kind'] == 'avenue':
         return 0.12
     return default
