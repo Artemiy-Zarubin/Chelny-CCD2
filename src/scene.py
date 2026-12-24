@@ -9,6 +9,7 @@ from shapely.ops import unary_union
 from osm_local import nodes, ways, point
 from terrain import FIT, deck, ROTATION
 from foot import walkways
+from relief import lift as relief_at
 from math import hypot, atan2, cos, sin, pi, dist, ceil
 
 origin = ['506642101', '506642102', '506642103', '506642106']
@@ -35,7 +36,8 @@ def world_clip(m=0):
 
 
 def fromworld(X, Y, Z):
-    return (*invert(X - SHIFT[0], SHIFT[2] - Z), Y - SHIFT[1])
+    x, y = invert(X - SHIFT[0], SHIFT[2] - Z)
+    return x, y, Y - SHIFT[1] - relief_at(x, y)
 
 
 def local(k):
@@ -90,6 +92,8 @@ def split(points, step=12):
 
 
 def position(x, y, h):
+    """Scene metres to navigation metres, including the relief."""
+    h += relief_at(x, y)
     x, y = project(x, y)
     return [SHIFT[0] + x, SHIFT[1] + h, SHIFT[2] - y]
 
@@ -97,6 +101,12 @@ def position(x, y, h):
 def ue(x, y, h):
     X, Y, Z = position(x, y, h)
     return [-100 * Z, 100 * X, 100 * Y]
+
+
+def placed(x, y, h):
+    """Unreal centimetres of a point whose height already contains the relief."""
+    x, y = project(x, y)
+    return [-100 * (SHIFT[2] - y), 100 * (SHIFT[0] + x), 100 * (SHIFT[1] + h)]
 
 
 def parts(shape):

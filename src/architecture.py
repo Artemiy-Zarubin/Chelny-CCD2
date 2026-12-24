@@ -542,9 +542,19 @@ def build_footprints(a, model, collision, distances):
                 continue
             if ident in SPECIAL:
                 print(ident, t.get('name', ''), int(piece.area), round(delta, 1), floors)
+            spot = reduced.centroid.coords[0]
+            slope = max(abs(relief_at(*q) - relief_at(*spot)) for q in reduced.exterior.coords)
+            # Compact buildings stand level. Long blocks step along the street with the ground.
+            a.anchor = spot if slope < 0.65 else 'follow'
+            first = len(boxes)
+            a.hold()
             height = envelope(
                 a, reduced, ident, t, floors, delta, i + 262, model.setdefault("elevations", [])
             )
+            a.release(None if ident in CUSTOM or ident in SPECIAL else reduced, H + height - 1.6)
+            if slope < 0.65 and len(boxes) > first:
+                model.setdefault('anchors', []).append([first, len(boxes), *spot])
+            a.anchor = None
             model['buildings'].append(
                 dict(
                     osm=ident,

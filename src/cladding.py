@@ -310,7 +310,7 @@ def draw():
         ('palitra', 'ПАЛИТРА', '#e4dfcd', '#194f91'),
         ('tower', '2.18', '#17364e', '#eff6f5'),
         ('hall', 'МЭРИЯ', '#514f47', '#f7da8a'),
-        ('mall', 'ТОРГОВЫЙ ЦЕНТР', '#293e53', '#efeddb'),
+        ('chul', 'просп. ЧУЛМАН', '#20497d', 'white'),
         ('market', 'ПРОДУКТЫ', '#975140', '#fff9da'),
         ('drug', 'АПТЕКА', '#1c764d', '#fffdf4'),
         ('bakery', 'ПЕКАРНЯ', '#f5e3bb', '#854421'),
@@ -334,7 +334,7 @@ def draw():
     ]
     for i, (tag, title, bg, ink) in enumerate(labels):
         d, done = place(tag, i % 8 * 2, 10 + (i // 8) * 0.5, 2, 0.5, bg, 2)
-        if 8 <= i <= 19:
+        if 8 <= i <= 19 or tag == 'chul':
             d.rounded_rectangle((7, 7, 504, 120), 7, outline=ink, width=4)
         words(d, title, (255, 62), 464, 94, ink, FONT if i < 8 or 16 <= i <= 19 else NARROW)
         done()

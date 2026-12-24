@@ -133,7 +133,8 @@ def packed(s):
     for batch in s['batches']:
         histogram[batch['material']] += batch['vertices'] // 4
     for role, info in key.items():
-        assert histogram[info['material']] == s['colors'][role], role
+        # Ground is split along the relief, so the cooked count may only grow.
+        assert histogram[info['material']] == s['faces'][info['material']] >= s['colors'][role], role
         if info['source'].startswith(('assets/textures/', 'work/textures/')):
             assert hashlib.sha256(Path(info['source']).read_bytes()).hexdigest() == info['sha256']
     return dict(materials=len(key), textured_faces=sum(histogram[rec['material']] for rec in key.values()))

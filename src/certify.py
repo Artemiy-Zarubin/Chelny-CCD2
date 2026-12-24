@@ -7,7 +7,7 @@ from props import batch_ref, material_ref
 from artmesh import ROOT as R, MATERIAL, ATLAS
 from resources import full
 from light import address
-from scene import ue, offset, LineString
+from scene import placed, ue, offset, LineString
 
 
 def validate_geometry(scene, m, actors, asset, files):
@@ -55,7 +55,7 @@ def validate_geometry(scene, m, actors, asset, files):
         assert struct.unpack_from('<q', p.h, p.hdr[47] + 8 + 45 * 2 + 5)[0] == 582 + 40 * (v - 4)
         trans = struct.unpack_from('<9d', m.body(u + 1), len(m.body(u + 1)) - 92)
         assert (
-            math.dist(trans[:3], ue(*b['center'])) < 1e-4
+            math.dist(trans[:3], placed(*b['center'])) < 1e-4
             and trans[4] == 60
             and trans[-3:] == (1.0, 1.0, 1.0)
         )
@@ -67,6 +67,36 @@ def validate_geometry(scene, m, actors, asset, files):
         x, y, h = item['xyz']
         assert math.dist(struct.unpack_from('<3d', m.body(k + 2), 7), ue(x, y, h - 0.05)) < 1e-6
         assert all(m.exp[k + d][3] == k for d in range(1, 10))
+
+
+def roundabouts(pair, groups):
+    """Rules shared by every roundabout shipped with the game: order, direction and priority."""
+    base, ext = pair
+    owner = {}
+    for s, t in zip(base['sections'], ext['sections'], strict=True):
+        if s['modes'] != [4]:
+            for k in (0, -1):
+                owner[s['points'][k]['id']] = (s, t, k)
+    joints = {e[0]: j for j in ext['junctions'] for e in j['endpoints'] if e[0] in owner}
+    entries = 0
+    for group in groups:
+        nodes = group['nodes']
+        assert len(nodes) >= 3 and group['data'] == [1, 1, 1, 1, 48, 48, 15.0]
+        for node, after in zip(nodes, nodes[1:] + nodes[:1]):
+            section, extra, end = owner[node]
+            # A ring section is stored against its direction and listed by its arrival point.
+            assert end == 0 and all(l['id'] < 0 for l in extra['lanes']), node
+            joint = joints[node]
+            leaving = owner[after][0]['points'][-1]['id']
+            route = next(r for r in joint['routes'] if r['node'] == node)
+            assert any(d == leaving for d, w in route['choices'][0]['destinations']), (node, after)
+            flags = {e[0]: e[1] for e in joint['endpoints']}
+            assert flags[node] == flags[leaving], node
+            for row in joint['routes']:
+                if row['node'] != node:
+                    assert not flags[row['node']], (node, 'entry must give way')
+                    entries += 1
+    return dict(registered_rings=len(groups), ring_entries=entries)
 
 
 def validate_network(scene, pair, nav):
@@ -118,7 +148,8 @@ def validate_network(scene, pair, nav):
             for choice in rows:
                 assert choice['destinations']
                 for to, w in choice['destinations']:
-                    assert to in seq and to != src and arms[to][1] > 0 and w >= 0
+                    assert to in seq and arms[to][1] > 0 and w >= 0
+                    assert to != src or len(seq) == 2 and choice['lane'] == 1
                     edges += 1
                     directions.add((seq.index(src), seq.index(to)))
         if seq[0] in phases:
@@ -138,7 +169,10 @@ def validate_network(scene, pair, nav):
     assert {q['node']: q['phase'] for q in scene['lamps']} == associated
     for q in scene['lamps']:
         assert arms[q['node']][2:] == (q['road'], q['side'])
+    rings = ext['groups'][nav['original_groups'] :]
+    assert len(rings) == sum(r['kind'] == 'ring' for r in scene['roads'])
     return dict(
+        **roundabouts(pair, rings),
         motor_lanes=sum(counts.values()),
         valid_lane_choices=edges,
         green_phases=sum(len(x['phases']) for x in phases.values()),

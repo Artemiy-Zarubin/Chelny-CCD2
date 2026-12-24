@@ -18,24 +18,53 @@ def floorband(x0, y0, x1, y1):
 
 def cover():
     roofs = []
-    block('subbase', *invert(0, 0), -1.7, W * 2, L * 2, 2.4, -ROT)
     pocket = box(-198, -21.4, 198, 26.5)
     roofs.append(Polygon([project(x, y) for x, y in pocket.exterior.coords]))
     for ref, center, ang in [('BO', EAST, pi / 3), ('VAH', NORTH, pi * 5 / 6), ('BO', BRIDGE, pi / 3)]:
         belt = LineString(next(r['p'] for r in roads if r['id'] == ref))
         chain = belt.project(Point(center))
         path = list(substring(belt, chain - 185, chain + 185).coords)
-        cut = LineString([project(x, y) for x, y, z in path]).buffer(15.15, cap_style='flat')
+        path = [
+            q
+            for i, q in enumerate(path)
+            if i in (0, len(path) - 1) or min(dist(q, path[0]), dist(q, path[-1])) > 2
+        ]
+        half = next((r['width'] + r['median']) / 2 for r in roads if r['id'] == ref)
+        cut = LineString([project(x, y) for x, y, z in path]).buffer(half + 3.66, cap_style='flat')
         roofs.append(cut)
         for side in (-1, 1):
             tracks(
-                'concrete', [(x, y, H - 0.27) for x, y, z in offset(path, side * 16.72)], 5.5, 7.49, 0.28
+                'concrete',
+                [(x, y, H - 0.27) for x, y, z in offset(path, side * (half + 5.23))],
+                5.5,
+                7.49,
+                0.28,
             )
-            tracks('walk', offset(path, side * 12.98), 2.52, 0.23, 0.22, 0.11)
-            for x1, x2 in segments(offset(path, side * 14.19)):
+            tracks('walk', offset(path, side * (half + 1.49)), 2.52, 0.23, 0.22, 0.11)
+            for x1, x2 in segments(offset(path, side * (half + 2.7))):
                 if min(x1[2], x2[2]) < H - 0.8 and 38 < dist(x1[:2], center) < 171:
                     strip('rail', (*x1[:2], H), (*x2[:2], H), 0.32, 0.93, 0.12, 0.77)
-        block('concrete', *center, H - 0.92, 35, 29, 0.93, ang + pi / 2)
+        block(
+            'concrete',
+            *belt.interpolate(chain).coords[0][:2],
+            H - 0.92,
+            2 * half + 12,
+            29,
+            0.93,
+            ang + pi / 2,
+        )
+    for p in roofs:
+        # Safety floor below the underpasses only. The rest of the ground is solid.
+        x0, y0, x1, y1 = p.bounds
+        block(
+            'subbase',
+            *invert((x0 + x1) / 2, (y0 + y1) / 2),
+            -1.8,
+            x1 - x0 + 30,
+            y1 - y0 + 30,
+            2.4,
+            -ROT,
+        )
     ys = sorted({-L, L, *(y for r in roofs for x, y in [r.bounds[:2], r.bounds[2:]])})
     for a, b in segments(ys):
         xx = -W

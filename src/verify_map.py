@@ -3,10 +3,9 @@ import math, struct, hashlib, json
 from native import Package, START, CITY, ORIGINAL, LEVEL, SPAWN, dependencies, MATERIALS, NONSOLID, loadmap
 from inspectpak import index, chunks, pak
 from overlay import key_for, digest
-from check_surface import check
 from bmap import loads, dumps
-from qa import sweep
 from network import validate, BASE, NAME
+from relief import place
 from scene import SHIFT, ue, fromworld, invert
 from district import ROOT, DIST, POINTS, SELECTOR, ATLAS
 from props import SHAPES, ADDITIONS
@@ -63,7 +62,7 @@ def decode_component(m, i, role):
         X = xx + dx * math.cos(a) + dy * math.sin(a)
         Y = yy + dx * math.sin(a) - dy * math.cos(a)
         Z = z * 0.01 - SHIFT[1] + dz
-        return [role, X, Y, Z, w * dimensions[0], l * dimensions[1], h * dimensions[2], a, 0]
+        return [role, X, Y, Z, w * dimensions[0], l * dimensions[1], h * dimensions[2], a, 0, 0]
     assert props == [4, 18, 32, 46] + ([146] if role in NONSOLID else []) + [170, 171, 172]
     mesh, _, _, n, mat = struct.unpack_from('<iBiii', body, p)
     p += 17
@@ -75,15 +74,17 @@ def decode_component(m, i, role):
         p += 52
     assert len(body) - p == 92
     x, y, z, pitch, yaw, roll, w, l, height = struct.unpack_from('<9d', body, p)
-    assert roll == 0 and min(w, l, height) > 0
+    assert min(w, l, height) > 0
     return [
         role,
-        *fromworld(y * 0.01, z * 0.01, -x * 0.01),
+        *invert(y * 0.01 - SHIFT[0], x * 0.01 + SHIFT[2]),
+        z * 0.01 - SHIFT[1],
         w,
         l,
         height,
         math.radians(60 - yaw),
         math.radians(pitch),
+        math.radians(roll),
     ]
 
 
@@ -92,7 +93,8 @@ def verify(path, navdir):
     scene = json.loads(Path('work/scene.json').read_text('utf8'))
     m = Package(assets[CITY + '.umap'], assets[CITY + '.uexp'])
     ref = loadmap()
-    n = len(scene['boxes'])
+    colliders = place(scene['boxes'], scene.get('anchors', ()))
+    n = len(colliders)
     starts = scene['starts']
     sz = len(starts)
     nb = len(scene.get('batches', []))
@@ -138,14 +140,13 @@ def verify(path, navdir):
     )
     assert set(actors[1398:]).issubset(set(dependencies(m, LEVEL)))
     decoded = []
-    for i, b in zip(solids, scene['boxes'], strict=True):
+    for i, b in zip(solids, colliders, strict=True):
         assert m.name(m.exp[i][0]) == 'StaticMeshActor' and m.exp[i][3] == LEVEL
         assert m.name(m.exp[i + 1][0]) == 'StaticMeshComponent' and m.exp[i + 1][3] == i
         assert struct.unpack_from('<2i', m.body(i), 4) == (i + 1, i + 1)
         v = decode_component(m, i + 1, b[0])
         assert math.dist(b[1:], v[1:]) < 1e-6
-        decoded.append([b[0]] + [round(x, 5) for x in v[1:]])
-    scene['boxes'] = decoded
+        decoded.append(v)
 
     def asset(key):
         p = Package(assets[key + '.uasset'], assets[key + '.uexp'])
@@ -204,6 +205,7 @@ def verify(path, navdir):
         if ext == '.add.bmap':
             restored['streets'] = obj['streets'][: nav['original_streets']]
             restored['signals'] = obj['signals'][: nav['original_signals']]
+            restored['groups'] = obj['groups'][: nav['original_groups']]
         assert dumps(restored) == (BASE / (NAME + ext)).read_bytes()
         pair.append(obj)
     result = validate(pair, nav)
@@ -229,11 +231,16 @@ def verify(path, navdir):
     Path('work/decoded.json').write_text(
         json.dumps(scene, ensure_ascii=False, separators=(',', ':')), 'utf8'
     )
-    samples = [check(scene, 0.15, side) for side in (-1.05, 0, 1.05)]
-    extra = sweep(scene, pair, nav)
-    import bends
+    import parallel
 
-    swept = bends.inspect(scene, pair, nav, True)
+    shared = ('scene', 'pair', 'nav')
+    jobs = {side: ('check_surface', 'check', ('scene',), (0.15, side)) for side in (-1.05, 0, 1.05)}
+    jobs['relief'] = ('relief_test', 'check', ('colliders', 'pair', 'nav'), ())
+    jobs['sweep'] = ('qa', 'sweep', shared, ())
+    jobs['turns'] = ('bends', 'inspect', shared, (True,))
+    done = parallel.run(dict(scene=scene, pair=pair, nav=nav, colliders=decoded), jobs)
+    height, extra, swept = done['relief'], done['sweep'], done['turns']
+    samples = [done[side] for side in (-1.05, 0, 1.05)]
     Path('work/bend-report.json').write_text(json.dumps(swept, indent=2), 'utf8')
     extra['turns'] = swept
     return dict(
@@ -250,6 +257,7 @@ def verify(path, navdir):
         roads=len(scene['roads']),
         buildings=len(scene['buildings']),
         surface=samples,
+        relief=height,
         other_checks=extra,
         graph=result,
         structural_checks=True,

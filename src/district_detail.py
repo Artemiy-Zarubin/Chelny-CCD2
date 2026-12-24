@@ -241,7 +241,7 @@ def streets(a, world, index, houses):
 
                 t0 = 0.0
                 for u, v in segments(path):
-                    ribbon(a, '@asphalt' if car else '@path', u, v, width, 0.012, 2.4 if car else 10.43, t0)
+                    ribbon(a, '@asphalt' if car else '@path', u, v, width, 0.012, 6.0 if car else 10.43, t0)
                     t0 += dist(u, v)
             world['paths'].append((k, path, car))
             paved.append(LineString(path).buffer(width * 0.49, quad_segs=2))

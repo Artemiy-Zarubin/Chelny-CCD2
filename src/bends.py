@@ -44,7 +44,11 @@ def paths(pair, meta):
                     v = out[0][2]
                     angle = atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1])
                     dest = len(out) - 1 if angle < -0.59 else 0 if angle > 0.59 else min(k, len(out) - 1)
-                    if len(arrive[start]) == 1 and len(out) > 1:
+                    if len(j['endpoints']) == 2 and start != end:
+                        dest = min(k, len(out) - 1)
+                    elif start == end:
+                        dest = next((t for t in range(len(out)) if dist(p, out[t][1]) > 10.4), len(out) - 1)
+                    elif len(arrive[start]) == 1 and len(out) > 1:
                         dest = min(range(len(out)), key=lambda t: dist(p, out[t][1]))
                     _, q, v = out[dest]
                     size = dist(p, q)

@@ -9,10 +9,10 @@ import hashlib
 
 SOURCE = Path('assets/cc0')
 SURFACE = {
-    '@asphalt': ('Blacktop', 'clean_asphalt', 'MI_GfxBaseAsphalt', 'T_Base_asphalt_D', 2.45),
+    '@asphalt': ('Blacktop', 'avenue_asphalt', 'MI_GfxBaseAsphalt', 'T_Base_asphalt_D', 6.0),
     '@repair': ('Patch', 'asphalt_02', 'MI_GfxBaseAsphalt', 'T_Base_asphalt_D', 3.04),
     '@path': ('Pavers', 'concrete_pavement', 'MI_Pavement', 'T_Pavement_02_D', 10.43),
-    '@turf': ('Lawn', 'grass004', 'MI_Terrain_Grass', 'T_Grass_01_D', 3.12),
+    '@turf': ('Lawn', 'city_lawn', 'MI_Terrain_Grass', 'T_Grass_01_D', 8.2),
     '@brick': ('BuffBrick', 'yellow_brick', 'MI_BuildBanner_01', 'T_BuildBanner_01', 2.45),
     '@kiln': ('RedBrick', 'red_bricks_04', 'MI_BuildBanner_01', 'T_BuildBanner_01', 2.58),
     '@cast': ('CastPanel', 'rough_concrete', 'MI_BuildBanner_01', 'T_BuildBanner_01', 1.45),
@@ -69,7 +69,9 @@ def build(model, used, preview=None):
             model.setdefault("images", {})[mt] = path.as_posix()
         url = (
             'https://ambientcg.com/view?id=Grass004'
-            if file == 'grass004'
+            if file == 'city_lawn'
+            else 'tools/make_textures.py'
+            if file == 'avenue_asphalt'
             else 'https://polyhaven.com/a/' + file
         )
         if custom:

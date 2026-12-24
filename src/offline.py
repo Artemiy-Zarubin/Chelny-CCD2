@@ -11,8 +11,8 @@ def check(mode):
         raise RuntimeError("Включите assert. Запускайте Python без -O.")
     os.environ['CHELNY_OFFLINE'] = '1'
     os.environ.pop('CHELNY_PAK', None)
-    import bmap, bends, check_surface, certify, network, pedestrian_test
-    import priority_test, qa, route_test, traffic, vehicle_test
+    import bmap, certify, network, parallel, priority_test, traffic, vehicle_test
+    from relief import place
     import streetscape as streets
     from artmesh import Surfaces
     from district import POINTS
@@ -25,7 +25,7 @@ def check(mode):
         streets.paint(mesh, scene, index)
         streets.equipment(mesh, scene, index)
     else:
-        import building_test, city_v2, qa_walks, survey_test
+        import building_test, city_v2, qa_walks
 
         scene = city_v2.build(full=False)
         fields['buildings'] = building_test.geometry(scene)
@@ -39,13 +39,24 @@ def check(mode):
     fields['graph'].update(priority_test.verify_rules(scene, pair, meta))
     checks = vehicle_test.directions(pair, meta)
     fields['graph']['vehicle_lane_checks'] = checks['checks']
-    fields['crossings'] = pedestrian_test.check(scene, pair, meta)
-    fields['surface'] = check_surface.check(scene, 0.55)
-    fields['geometry'] = qa.sweep(scene, pair, meta)
-    fields['turns'] = bends.inspect(scene, pair, meta, True)
-    fields['trips'] = len(route_test.trips(scene, pair, meta))
+    state = dict(
+        scene=scene, pair=pair, meta=meta, colliders=place(scene['boxes'], scene.get('anchors', ()))
+    )
+    shared = ('scene', 'pair', 'meta')
+    jobs = {
+        'crossings': ('pedestrian_test', 'check', shared, ()),
+        'surface': ('check_surface', 'check', ('scene',), (0.55,)),
+        'geometry': ('qa', 'sweep', shared, ()),
+        'relief': ('relief_test', 'check', ('colliders', 'pair', 'meta'), ()),
+        'turns': ('bends', 'inspect', shared, (True,)),
+        'trips': ('route_test', 'trips', shared, ()),
+        'exam': ('exam', 'solve', shared, ()),
+    }
     if mode != 'roads':
-        fields['survey'] = survey_test.check(scene, pair, meta)
+        jobs['survey'] = ('survey_test', 'check', shared, ())
+    fields.update(parallel.run(state, jobs))
+    fields['trips'] = len(fields['trips'])
+    fields['exam'] = [{k: v for k, v in r.items() if k != 'line'} for r in fields['exam']]
     fields['mode'] = mode
     fields['game_runtime_tested'] = False
     report = Path('work/offline-' + mode + '.json')

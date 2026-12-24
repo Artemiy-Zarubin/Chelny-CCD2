@@ -90,6 +90,9 @@ for(const r of roads.slice(2,4)){
 }
 for(const r of roads)if(r.median)line(r.p,r.median,color('94ae7e'))
 for(const outline of model.junctionContours || [])shape(outline,0,0,color('52595e'))
+for(const [i,route] of (model.exam||[]).entries()){
+    line(route.line,i?4.4:8.2,color(i?'f2c230':'e2572b'))
+}
 for(const route of model.tram)line(route,1.7,color('908477'))
 for(const stop of model.transport.stops)drawBox(...stop.point,5.75,5.75,0,color('356590'))
 for(const q of model.lamps||[]){

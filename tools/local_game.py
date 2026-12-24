@@ -177,11 +177,18 @@ def state_file(paths):
     return (PERSISTENCE or OUT) / 'installations' / key / 'installed.json'
 
 
+def releases():
+    """Published builds of the map, oldest first: v11, v12."""
+    keys = sorted((k for k in BUILD if k.startswith('release_')), key=lambda k: int(k[8:]))
+    return {'v' + k[8:]: BUILD[k] for k in keys}
+
+
 def identify(paths, current):
     if current == PRISTINE:
         return 'original'
-    if current == BUILD['release_11']:
-        return 'v11'
+    for key, files in releases().items():
+        if current == files:
+            return key
     state = state_file(paths)
     if state.exists() and read_json(state).get('files') == current and all(current.values()):
         return 'local'

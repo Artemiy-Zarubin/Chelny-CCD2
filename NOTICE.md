@@ -20,6 +20,8 @@
 
 [Фрагмент высот](data/elevation.json) извлечён из [Mapzen Terrain Tiles, Skadi N55E052](https://s3.amazonaws.com/elevation-tiles-prod/skadi/N55/N55E052.hgt.gz). SRTM data courtesy of the U.S. Geological Survey. [Сведения Tilezen об источниках](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). [terrain.py](src/terrain.py) берёт локальную выборку и сглаживает профиль проезда. Высота путепровода и уклоны являются параметрами модели.
 
+[Поверхность рельефа](data/relief.json) рассчитана по Copernicus DEM GLO-30, лист N55 E052. Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. [Описание набора](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM). В репозитории хранятся только коэффициенты сглаженной поверхности. Исходная матрица высот не распространяется.
+
 ## Текстуры
 
 Материалы в [assets/cc0](assets/cc0) распространяются по [CC0 1.0](LICENSES/CC0-1.0.txt).
@@ -35,10 +37,16 @@
 | `red_bricks_04.jpg` | [Poly Haven · Red Bricks 04](https://polyhaven.com/a/red_bricks_04) |
 | `yellow_brick.jpg` | [Poly Haven · Yellow Brick](https://polyhaven.com/a/yellow_brick) |
 | `grass004.jpg` | [ambientCG · Grass 004](https://ambientcg.com/view?id=Grass004) |
+| `city_lawn.jpg` | Производная от Grass 004, [make_textures.py](tools/make_textures.py) |
+| `avenue_asphalt.jpg` | Создана программно, [make_textures.py](tools/make_textures.py) |
 
 Условия поставщиков опубликованы на страницах [Poly Haven](https://polyhaven.com/license) и [ambientCG](https://docs.ambientcg.com/license/). В репозиторий включены непосредственно используемые изображения материалов.
 
 Четыре изображения `ApartmentWindows`, `Glass`, `Loggia` и `Peace` созданы с помощью генератора изображений. [Запросы и происхождение](assets/textures/PROMPTS.md) сохранены рядом с PNG. Роспись на 26/08 интерпретирована художественно. Вывески и адресные таблички рисуются программно из локальных шрифтов. Изображения в `docs/images` получены рендером исходной геометрии и материалов проекта. Они не показывают работу симулятора.
+
+## Учебные маршруты
+
+Порядок улиц в [exam.json](data/exam.json) взят со схем учебного центра «Лидер», согласованных с РЭО ГИБДД г. Набережные Челны. [Страница источника](http://www.lider16.ru/skhema-marshrutov). Изображения схем в репозиторий не включены.
 
 ## Визуальные ориентиры
 

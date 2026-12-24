@@ -134,6 +134,86 @@ def trim_near(coords, k1=None, k2=None, road=None):
     ]
 
 
+# Two-way belts follow the midline of their real carriageways. The value is the median, in metres,
+# left between them by the surveyed spacing and the lane count of the longest section.
+MEDIANS = {
+    'SB': 26.4,
+    'BM': 0.6,
+    'BL': 2.1,
+    'BO': 2.1,
+    'VAH': 4.2,
+    'VK': 13.8,
+    'VS': 5.5,
+    'US': 13.4,
+    'SD': 3.7,
+    'OBF': 14.8,
+    'Pob0': 20.0,
+    'Pob1': 21.0,
+    'Pob2': 20.6,
+    'Pob3': 20.7,
+    'SA': 4.7,
+    'SS': 4.2,
+}
+CARRIAGEWAYS = []
+
+
+def midline(path):
+    """Shift a drawn axis onto the midline of the paired OSM carriageways."""
+    from shapely import STRtree
+
+    if not CARRIAGEWAYS:
+        rows = []
+        for _, ns, t in ways:
+            if (
+                t.get('highway') in ('primary', 'secondary', 'tertiary')
+                and t.get('name')
+                and t.get('oneway') == 'yes'
+            ):
+                pts = [local(k) for k in ns]
+                rows.extend(LineString([a, b]) for a, b in segments(pts) if dist(a, b) > 1)
+        CARRIAGEWAYS.append(STRtree(rows))
+    tree = CARRIAGEWAYS[0]
+    line = LineString(path)
+    count = max(2, round(line.length / 20))
+    known = []
+    for k in range(count + 1):
+        s = line.length * k / count
+        if min(s, line.length - s) < 45:
+            continue
+        p, q = line.interpolate(s), line.interpolate(s + 1)
+        u, v = norm((q.x - p.x, q.y - p.y))
+        right, left = [], []
+        for i in tree.query(p, predicate='dwithin', distance=30):
+            a, b = tree.geometries[i].coords
+            w = norm((b[0] - a[0], b[1] - a[1]))
+            turn = u * w[0] + v * w[1]
+            n = tree.geometries[i].interpolate(tree.geometries[i].project(p))
+            if abs((n.x - p.x) * u + (n.y - p.y) * v) > 1.5 or abs(turn) < 0.93:
+                continue
+            (right if turn > 0 else left).append((n.x - p.x) * v - (n.y - p.y) * u)
+        pairs = [(a - b, (a + b) / 2) for a in right for b in left if 7 < a - b < 40]
+        if pairs:
+            known.append((s, min(pairs)[1]))
+    if len(known) < 3:
+        return path
+
+    def shift(s):
+        rows = [(d, x) for d, x in known if abs(d - s) < 70] or [min(known, key=lambda t: abs(t[0] - s))]
+        weights = [1 / (12 + abs(d - s)) for d, _ in rows]
+        value = sum(w * x for w, (_, x) in zip(weights, rows)) / sum(weights)
+        return value * smooth(min(s, line.length - s) / 75)
+
+    out = []
+    for k in range(count + 1):
+        s = line.length * k / count
+        p = line.interpolate(s)
+        a, b = line.interpolate(max(0, s - 1)), line.interpolate(min(line.length, s + 1))
+        u, v = norm((b.x - a.x, b.y - a.y))
+        d = shift(s)
+        out.append((p.x + v * d, p.y - u * d))
+    return list(LineString(out).simplify(0.18).coords)
+
+
 def band(
     ident,
     pts,
@@ -150,6 +230,9 @@ def band(
     kind='belt',
 ):
     path = spline(pts, bend) if bend else pts
+    if ident in MEDIANS:
+        path = midline(path)
+        median = MEDIANS[ident]
     inter = {str(k): val for k, val in [(0, first), (-1, last)] if val}
     r = drawroad(
         ident,
@@ -304,7 +387,7 @@ def perimeter():
     band(
         'BL',
         [SOUTH, (137, -991.6), OB],
-        6,
+        4,
         'BM',
         'OB',
         'bel',
@@ -329,7 +412,7 @@ def perimeter():
             (1633, 1109),
             AO,
         ],
-        6,
+        8,
         'OB',
         'AO',
         'mos',
@@ -357,7 +440,7 @@ def perimeter():
     band(
         'VAH',
         [OF, (1440, 350), BRIDGE, (970, 622), (667, 796), NORTH, (186, 1069), (100, 1125), PORT],
-        6,
+        8,
         'OF',
         None,
         'vah',

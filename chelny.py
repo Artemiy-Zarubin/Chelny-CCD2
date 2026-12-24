@@ -41,7 +41,9 @@ def command_line():
         if key == 'build':
             sub.add_argument('--original-nav', type=Path, help='Папка с двумя исходными BMAP версии 262')
             sub.add_argument(
-                '--match-v11', action='store_true', help='Потребовать побайтное совпадение с v11'
+                '--match-release',
+                action='store_true',
+                help='Потребовать побайтное совпадение с последним выпуском карты',
             )
         if key in ('install', 'restore'):
             sub.add_argument(
@@ -129,17 +131,14 @@ def main():
             stamp = game.source_stamp()
             compile_map(paths[game.BASE])
             files = game.verified()
-            if args.match_v11 and files != game.BUILD['release_11']:
+            name, release = list(game.releases().items())[-1]
+            if args.match_release and files != release:
                 raise game.MapError(
-                    'Сборка отличается от v11. Сравните исходные данные, шрифты и версии зависимостей.'
+                    f'Сборка отличается от {name}. Сравните исходные данные, шрифты и версии зависимостей.'
                 )
             game.remember_build(stamp)
             print(json.dumps(files, indent=2))
-            print(
-                'Совпадает с v11.'
-                if files == game.BUILD['release_11']
-                else 'Собрана модифицированная карта.'
-            )
+            print(f'Совпадает с {name}.' if files == release else 'Собрана модифицированная карта.')
             print('Проверено локально. Файлы игры не менялись.')
         elif args.command == 'status':
             game.require_base(paths)

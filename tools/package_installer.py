@@ -55,6 +55,10 @@ def main():
         'native',
         'route_test',
         'verify_map',
+        'check_surface',
+        'qa',
+        'bends',
+        'relief_test',
         'PIL.DdsImagePlugin',
         'PIL.ImageFont',
     ):

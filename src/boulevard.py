@@ -218,7 +218,7 @@ def frames(a, model, index):
         n = lamp['count']
         key = lamp['roadId']
         r = table[key]
-        dr = lamp['side']
+        dr = lamp['begins']
         total = LineString(r['p']).length
         space = -w if lamp['one'] else lamp['median'] * 0.5
         pitch = (w - space) / n

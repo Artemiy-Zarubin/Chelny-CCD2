@@ -141,15 +141,17 @@ def starting_points():
     for entry in STARTS:
         label, ident, pos, side = (entry[key] for key in ('title', 'road', 'xy', 'offset'))
         r = next((r for r in roads if r['id'] == ident), None)
-        if r is None or abs(side) >= r['width'] / 2:
+        if r is None or abs(side) >= envelope(r) / 2:
             raise ValueError(f"{label} • проверьте код дороги {ident} и отступ {side}")
         line = LineString(offset(r['p'], side))
         d = line.project(Point(pos))
         p = line.interpolate(d)
         q = line.interpolate(d + 3)
         yaw = math.degrees(atan2(q.x - p.x, q.y - p.y))
-        slope = math.degrees(math.atan2(q.z - p.z, 3))
-        result.append(dict(title=label, road=ident, pose=[p.x, p.y, p.z, yaw], pitch=slope))
+        grade = math.degrees(math.atan2(q.z - p.z, 3))
+        rise = q.z - p.z + relief_at(q.x, q.y) - relief_at(p.x, p.y)
+        slope = math.degrees(math.atan2(rise, 3))
+        result.append(dict(title=label, road=ident, pose=[p.x, p.y, p.z, yaw], pitch=slope, grade=grade))
     return result
 
 
@@ -247,6 +249,8 @@ def longmark(a, tag, p, t0, t1, width, raiseBy=0.024):
 
 
 def paint(a, model, index):
+    from uturns import covered, gap_at, medians
+
     by = defaultdict(list)
     crossings = defaultdict(list)
     for x in model['zebraLinks']:
@@ -276,12 +280,15 @@ def paint(a, model, index):
                         continue
                     for side in (-1, 1):
                         pts = offset(path, side * (r.get('median', 0.0) * 0.5 + 0.17))
-                        for u, v in segments(pts):
-                            a.line('line', u, v, 0.124, 0.021)
+                        for u, v in segments(split(pts, 5) if r.get('uturns') else pts):
+                            if not gap_at(r, add(u, add(v, u, -1), 0.5)):
+                                a.line('line', u, v, 0.124, 0.021)
                     if r.get('median'):
                         route = split(path, 5)
                         cuts = [e[0] for e in by[r['id']]]
                         for u, v in segments(route):
+                            if covered(r, line.project(Point(u))):
+                                continue
                             if min([dist(p, u) for p in cuts] + [200]) < 20 and r['median'] < 4:
                                 continue
                             if (
@@ -347,6 +354,7 @@ def paint(a, model, index):
                 longmark(a, 'line', s, at, max(0, cut - stop), 0.14, 0.026)
                 at = min(cut + stop, s.length)
             longmark(a, 'line', s, at, s.length, 0.14 if major else 0.106, 0.024)
+    medians(a, model)
     from striping import junction_lanes
 
     junction_lanes(a, model)
@@ -395,6 +403,9 @@ def sign(index, a, tag, x, y, z, angle, size=1.0, height=2.61):
         'push',
         'essenpointer',
         'complex65',
+        'chul',
+        'druz',
+        'exam',
     ):
         span, l = (
             (1.51, 0.64)
@@ -512,6 +523,9 @@ def equipment(a, model, index):
         ]
     )
     boulevard.frames(a, model, index)
+    from uturns import boards
+
+    boards(a, model, index)
     from priority import junction_equipment
 
     junction_equipment(a, model, index)
@@ -558,7 +572,9 @@ def equipment(a, model, index):
                     roadside('turnWarn', 64, 1.26)
                 else:
                     for m in range(75, int(l - 48), 385 if r['kind'] == 'avenue' else 471):
-                        roadside('speed' + str(r['limit']), m, 1.07)
+                        roadside(
+                            'speed' + str(r.get('limit_back', r['limit']) if rev else r['limit']), m, 1.07
+                        )
                     if r['id'] in ('T+', 'T-'):
                         for px in (-118, 118):
                             roadside('speed60', line.project(Point(px, 0)), 1.02)
@@ -569,10 +585,8 @@ def equipment(a, model, index):
                     ):
                         for j in range(163, int(l - 60), 520):
                             name = r.get('name', 'kamaz')
-                            if r['id'] == 'SD' and j > 1071:
-                                name = 'mira'
-                            if r['id'] == 'UB' and j > 585:
-                                name = 'bel'
+                            if r['id'] == 'SD' and j > 830:
+                                name = 'druz'
                             if r['id'] == 'UP' and j > 943:
                                 name = 'push'
                             roadside(name, l - j if rev else j, height=3.35)
@@ -642,6 +656,9 @@ def equipment(a, model, index):
             p = add(g, (cos(t), sin(t)), 42.0)
             q = add(p, (-sin(t), cos(t)), i * 3.35)
             sign(index, a, 'keepRight', *q, H, t + pi if i < 0 else t, 0.94, 1.91)
+    import marked
+
+    marked.draw(a, model, index)
     model['signs'] = dict(
         Counter(
             b[0]

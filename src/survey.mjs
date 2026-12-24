@@ -8,7 +8,7 @@ const profile=process.argv[2]||'Essen'
 const views=JSON.parse(fs.readFileSync('../data/views.json','utf8'))
 if(!Object.hasOwn(views,profile)||!/^[a-zA-Z0-9_-]+$/.test(profile))throw Error('Unknown view '+profile)
 const model=JSON.parse(fs.readFileSync('../work/preview.json','utf8'))
-const pose=views[profile]
+const pose=model.views?.[profile]??views[profile]
 if(!pose)throw Error(profile)
 const [x0,y0,z0,tx,ty,tz]=pose
 const h=Math.hypot(tx-x0,ty-y0)

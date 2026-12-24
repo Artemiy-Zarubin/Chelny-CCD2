@@ -317,10 +317,8 @@ def banks(a, scene, land):
                 grout(a, j, i, H - 0.082, top, t)
                 mapped('@kerb', u, v, i, j, top - 0.009, top, t, length, 0.1088)
                 mapped('@turf', skirt[m], skirt[m + 1], u, v, H - 0.08, top - 0.019, t, length, 0.66)
-                for r in (0.0, 0.5) if length > 2.25 else (0.0,):
-                    aa = add(u, add(v, u, -1), r)
-                    bb = add(i, add(j, i, -1), r)
-                    a.line('basalt', (*aa, top + 0.001), (*bb, top + 0.009), 0.014)
+                if m % 2 == 0:
+                    a.line('basalt', (*u, top + 0.001), (*i, top + 0.009), 0.014)
                 meters += length
                 if station > nextGrate and length > 1.3:
                     yaw = atan2(q[1] - p[1], q[0] - p[0])

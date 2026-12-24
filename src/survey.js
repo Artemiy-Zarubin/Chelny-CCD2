@@ -34,7 +34,7 @@ async function mount(){
   map.wrapS=map.wrapT=T.RepeatWrapping
   map.anisotropy=8
   map.flipY=false
-  const factor=name.endsWith('Pavers')?5.8:name.endsWith('Lawn')?2:1
+  const factor=name.endsWith('Pavers')?5.8:1
   map.repeat.set(factor,factor)
   material[name]=new T.MeshStandardMaterial({map,roughness:.89,side:T.DoubleSide})
  }))
@@ -90,7 +90,7 @@ async function mount(){
   }
   if(['pole','rail','concrete','curb','steps'].includes(role)){box(x,y,z,w,l,h,t,role==='concrete'?0xb3b4b1:0x747778);continue}
   if(role==='stop'){box(x,y,z+h*.5,w,l,.12,t,0x50687b);continue}
-  if(['transit','crossing','keepRight','mustRight','parkingSign','circleSign','priority','signalWarn','noentry','yield'].includes(role)||role.startsWith('speed')){
+  if(['aheadRight','transit','crossing','keepRight','mustRight','parkingSign','circleSign','priority','signalWarn','noentry','yield'].includes(role)||role.startsWith('speed')){
    box(x,y,z,w,l,h,t,role==='priority'?0xffc72d:role==='yield'||role==='signalWarn'||role.startsWith('speed')?0xf9f8f2:0x1b6296)
   }
  }

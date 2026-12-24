@@ -195,8 +195,9 @@ def self_test(folder, progress):
         assert initial[2] == 'original'
         perform(initial, False, progress)
         final = inspect(tmp, progress)
-        assert final[1] == game.BUILD['release_11'], final
+        name, release = list(game.releases().items())[-1]
+        assert final[1] == release, final
         perform(final, True, progress)
         assert game.inventory(test) == game.PRISTINE
         assert game.inventory(paths) == selection[1]
-        print('SELF TEST OK • v11 • restore OK', flush=True)
+        print(f'SELF TEST OK • {name} • restore OK', flush=True)

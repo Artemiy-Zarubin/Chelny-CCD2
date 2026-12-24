@@ -84,16 +84,16 @@ def profile(spec):
         if (code in HGV_FREE or kind in ('turn', 'access')) and code not in CONTINUATIONS
         else [0, 1, 2, 3]
     )
-    if code in QUIET or kind in ('link', 'turn', 'ring') or length < 38:
+    if code in QUIET or kind in ('link', 'turn', 'ring', 'return') or length < 38:
         rate = 0.0
     elif code in COURTS:
-        rate = 0.024
+        rate = 0.012
     elif code in ('Yfront', 'Ybay', 'Yaccess', 'Yspur'):
-        rate = 0.065
+        rate = 0.035
     elif kind in ('service', 'access'):
-        rate = 0.09
+        rate = 0.045
     else:
-        rate = 0.22
+        rate = 0.1
     return modes, rate
 
 
@@ -139,11 +139,23 @@ def preferred(arms):
     tier = max(map(rank, arms))
     if len(arms) <= 2:
         return set()
+
+    def through():
+        # Equal streets: the straightest pair carries the main road, like on the ground.
+        pairs = [
+            (a['d'][0] * b['d'][0] + a['d'][1] * b['d'][1], a['n'], b['n'])
+            for i, a in enumerate(arms)
+            for b in arms[i + 1 :]
+            if rank(a) == rank(b) == tier
+        ]
+        best = min(pairs, default=(1, None, None))
+        return set(best[1:]) if best[0] < -0.93 else set()
+
     continuous = {
         a['spec']['id'] for a in arms if sum(b['spec']['id'] == a['spec']['id'] for b in arms) > 1
     }
     if not continuous and all(rank(a) == tier for a in arms):
-        return set()
+        return through()
     return {
         a['n']
         for a in arms

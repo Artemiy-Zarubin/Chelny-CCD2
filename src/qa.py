@@ -52,7 +52,7 @@ def sweep(scene, pair, nav):
     for test in scene['starts']:
         x, y, h, yaw = test['pose']
         a = radians(90 - yaw)
-        s = radians(test['pitch'])
+        s = radians(test['grade'])
         for u in (-2.4, -1.3, 0, 1.3, 2.4):
             for v in (-1.01, 0, 1.01):
                 xx = x + u * cos(a) - v * sin(a)
@@ -80,8 +80,9 @@ def sweep(scene, pair, nav):
         strict=True,
     ):
         walk = s['modes'] == [4]
-        velocity = t['rules_b'][0]['values'][2] if not walk else 0
         for lane in t['lanes']:
+            rules = [] if walk else t['rules_a'] if lane['id'] < 0 else t['rules_b']
+            velocity = rules[0]['values'][2] if rules else 0
             points = [fromworld(x, y, s0) for x, y, s0, *v in lane['samples']]
             line = LineString(points)
             if not walk:

@@ -7,7 +7,8 @@ from props import SHAPES, pivot, imports as extra_imports
 from level import Package, loadmap
 from overlay import make, pack
 from inspectpak import index, pak, chunks
-from scene import ue
+from relief import place, rotator
+from scene import placed, ue
 
 CITY = 'CityCarDriving2/Content/CCD2/Levels/Level_CityDriveUnion/CCD_2_Location_CityDriveUnion'
 START = 'CityCarDriving2/Content/CCD2/UI/MainMenu/Regions/Coastal/DA_SandboxStartpoint_Coastal_Avenue'
@@ -59,16 +60,17 @@ def property_header(blocks):
 
 
 def component(m, b):
-    role, x, y, z, sx, sy, sz, a, p = b
-    pos = ue(x, y, z)
+    role, x, y, z, sx, sy, sz, a, p, roll = b
+    pos = placed(x, y, z)
+    turn = rotator(a, p, roll)
     if role in SHAPES:
         template = bytearray(m.body(4608))
         assert struct.unpack_from('<i', template, 12)[0] == -2316
         struct.pack_into('<i', template, 12, SHAPES[role][0])
-        base, scale = pivot(b)
+        base, scale = pivot(b[:9])
         return (
             bytes(template[:26])
-            + pack('9d', *ue(*base), 0, 60 - math.degrees(a), 0, *scale)
+            + pack('9d', *placed(*base), 0, 60 - math.degrees(a), 0, *scale)
             + template[-20:]
         )
     material = MATERIALS[role]
@@ -81,7 +83,7 @@ def component(m, b):
         end = template.index(pack('i', 2105), start)
         raw += template[start:end]
     props.append((170, 3))
-    raw += pack('9d', *pos, math.degrees(p), 60 - math.degrees(a), 0, sx, sy, sz)
+    raw += pack('9d', *pos, *turn, sx, sy, sz)
     return property_header(props) + raw + m.body(MESH)[-20:]
 
 
@@ -171,7 +173,7 @@ def compile_level(m, scene):
     count = struct.unpack_from('<i', lv, 7309)[0]
     assert count == 1398 and struct.unpack_from('<5i', lv, 7313) == (3724, 0, 0, 4840, 2323)
     actor_ids = []
-    for n, b in enumerate(scene['boxes']):
+    for n, b in enumerate(place(scene['boxes'], scene.get('anchors', ()))):
         aid = len(exp) + 1
         cid = aid + 1
         actor_ids.append(aid)
@@ -226,7 +228,7 @@ def compile_level(m, scene):
         exp[cid] = list(m.exp[MESH])
         exp[cid][3] = aid
         contents[aid] = actor(200000 + j, cid)
-        body = bytearray(component(m, ['paint', *batch['center'], 1, 1, 1, 0, 0]))
+        body = bytearray(component(m, ['paint', *batch['center'], 1, 1, 1, 0, 0, 0]))
         h = body.index(pack('iBiii', -2029, 1, 4, 1, MATERIALS['paint']))
         struct.pack_into('<iBiii', body, h, batch_ref(j), 1, 4, 1, material_ref(scene, batch))
         contents[cid] = bytes(body)
