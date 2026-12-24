@@ -66,6 +66,9 @@ def eastern():
     directed('Ala2-', [43203315], 3, 'alish')
     directed('Ala-', [984047323, 163690618, 1009179703], 4, 'alish', None, 'MY')
     directed('VP+', [125624301, 164301128], 3, 'poly', 'OY', w=9.9)
+    for r in roads:
+        if r['id'] in ('Ala2+', 'VP+'):
+            r['pinch'] = 44.0
     directed('VP-', [98713515, 164301130], 3, 'poly', None, 'OY', w=9.9)
     for k, seq, tag in [('Abs+', [37238171], 'absal'), ('Abs-', [43202888], 'absal')]:
         directed(k, seq, 2, tag, w=6.9)
@@ -107,36 +110,29 @@ def western():
     band('US', [WEST, top], 6, 'ST', None, 'tufana', [161456017, 412079299], median=12.8)
     band(
         'UB',
-        [top, (-1242.0, -612), SB],
+        [top, (-1242.0, -611.0)],
         4,
         None,
-        'SB',
+        None,
         'usman',
-        [41659084, 54139453, 78973477],
+        [41659084],
         median=0.76,
-        bend=49,
+        bend=0,
     )
     cut = closest('VS', (-650, 550))
-    band(
-        'UP',
-        [top, (-1241, 332), (-1233, 414), (-1222, 458), (-1034, 797), (-690, 599), cut],
-        4,
-        None,
-        None,
-        'usman',
-        [41659086, 29435968],
-        median=0.64,
-        bend=58,
-    )
+    usman = [p for p in series([41659086])[::-1] if dist(p, top) > 60]
+    band('UP', [top, *usman], 4, None, None, 'usman', [41659086], median=0.64, bend=40)
+    corner = closest('UP', (-1034, 797))
+    band('PU', [corner, (-690, 599), cut], 4, None, None, 'push', [29435968], median=0.64, bend=58)
     band(
         'SD',
-        [SB, (-813, -748), (-800, -906), (-801, -1415), (-763, -1512), (-605, -1629), SOUTH],
+        [SB, (-813, -748), (-800, -906), (-801, -1415), (-763, -1512), MD],
         6,
         'SB',
-        'BM',
+        'MD',
         'syu',
-        [49858350, 49858351, 33308219, 78973504, 161444631, 69920363, 161298998, 69920355],
-        median=7.8,
+        [49858350, 49858351, 33308219, 78973504],
+        median=5.2,
         bend=104,
     )
     band('OBF', [OB, (523, -1210), BF], 4, 'OB', 'BF', 'bel', [160082435, 895544337], median=9.8)
@@ -319,6 +315,9 @@ def courtyards():
     for code, pts in [('BrickGate', parts[:2]), ('BrickLink', parts[4:6])]:
         path = service(code, [k], False, 5.53, 20, pts)
         path['residential'] = True
+    import complex48
+
+    complex48.drives()
     assert {r['id'] for r in roads if r.get('residential')} == COURTS
 
 
@@ -326,10 +325,22 @@ def eastside():
     eastern()
     western()
     ramps()
+    # The surveyed 40 km/h zone covers one carriageway only, on the way of training route 3.
+    next(r for r in roads if r['id'] == 'SD')['limit_back'] = 40
+    from outskirts import build
+
+    build()
+    from arterials import build as surveyed
+
+    surveyed()
     infill()
     courtyards()
     market()
+    from uturns import paired, inline
+
+    paired()
     refine()
+    inline()
     assert len({r['id'] for r in roads}) == len(roads)
     for r in roads:
         assert all(dist(p, q) > 0.03 for p, q in segments(r['p'])), r['id']

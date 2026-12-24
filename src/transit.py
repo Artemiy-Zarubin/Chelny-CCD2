@@ -103,6 +103,8 @@ def sites():
 
 
 def railways(a, m, index):
+    from landmarks import tram_bank, tram_level
+
     rail_lines = []
     for k, ns, t in ways:
         if t.get('railway') != 'tram':
@@ -120,11 +122,14 @@ def railways(a, m, index):
     anchors = []
     for k, line in rail_lines:
         p = split(list(line.coords), 8)
-        route = [(x, y, H) for x, y in p]
+        route = [(x, y, H + tram_level(x, y)) for x, y in p]
         for j, (u, v) in enumerate(segments(route)):
             x, y = (u[0] + v[0]) / 2, (u[1] + v[1]) / 2
             onroad = index.exclusion.contains(Point(x, y))
-            z = 0.015 if onroad else -0.048
+            raised = max(u[2], v[2]) > H + 0.05
+            onroad = onroad and not raised
+            tram_bank(a, u, v)
+            z = 0.015 if onroad or raised else -0.048
             a.line('@kerb' if onroad else '@repair', u, v, 3.39, z)
             if not onroad:
                 n = max(1, round(dist(u, v) / 0.84))
@@ -134,7 +139,7 @@ def railways(a, m, index):
                         'granite',
                         center[0],
                         center[1],
-                        H - 0.034,
+                        center[2] + z + 0.014,
                         0.217,
                         2.52,
                         atan2(v[1] - u[1], v[0] - u[0]),
@@ -143,12 +148,13 @@ def railways(a, m, index):
                 start, finish = offset([u, v], side * 0.762)
                 a.line('coal', start, finish, 0.174, z + 0.024)
                 a.line('alum', start, finish, 0.077, z + 0.031)
-        for u, v in segments(split(list(line.coords), 36)):
+        for u, v in segments([(x, y, tram_level(x, y)) for x, y in split(list(line.coords), 18)]):
             for h0, h1, width in [(5.8, 5.8, 0.032), (6.56, 6.56, 0.028)]:
-                a.panel('coal', u, v, H + h0, H + h1 + width)
-                a.panel('coal', v, u, H + h1, H + h0 + width)
-                a.line('coal', (*u, H + h0), (*v, H + h1), width)
-                a.line('coal', (*v, H + h1), (*u, H + h0), -width)
+                if max(u[2], v[2]) < 0.05:
+                    a.panel('coal', u[:2], v[:2], H + h0, H + h1 + width)
+                    a.panel('coal', v[:2], u[:2], H + h1, H + h0 + width)
+                a.line('coal', (*u[:2], H + h0 + u[2]), (*v[:2], H + h1 + v[2]), width)
+                a.line('coal', (*v[:2], H + h1 + v[2]), (*u[:2], H + h0 + u[2]), -width)
         if line.length < 30:
             continue
         for d in range(18, int(line.length), 34):
@@ -158,6 +164,8 @@ def railways(a, m, index):
             u, v = norm(add(nextp, prev, -1))
             for side in (1, -1):
                 left = (x + side * 3.48 * v, y - side * 3.48 * u)
+                if tram_level(x, y) > 0.3:
+                    break
                 if (
                     rail(left, 2.13)
                     or not index.free(*left, H, 1.66, True)

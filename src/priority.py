@@ -87,7 +87,7 @@ def junction_equipment(a, model, index):
                 continue
             lead = 1.5 if roundabout else 0.73
             placed = False
-            for shift in (1.3, 1.9, 2.52, 3.8):
+            for shift in (1.3, 1.9, 2.52, 3.8, 5.2, 7.4, 8.3, 9.4):
                 for j in (0, 1.7, 3.35, 6.41, 9.23):
                     x, y, z = at(lead + j, w + shift)
                     if not index.free(x, y, z, 0.74, True) or not index.vacancy(x, y, z, 1.75):

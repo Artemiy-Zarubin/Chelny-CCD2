@@ -35,9 +35,10 @@ def section(spec, first, num):
     count = spec['n']
     one = spec['one']
     w = spec['width'] / count
-    center = offset(path, -w * count / 2) if one else path
+    # The game stores one-way roads against their direction, with negative lanes only.
+    center = offset(path, -w * count / 2)[::-1] if one else path
     lanes = (
-        list(range(1, count + 1))
+        [-i - 1 for i in range(count)]
         if one
         else [-i - 1 for i in range(count // 2)] + list(range(1, count // 2 + 1))
     )
@@ -103,19 +104,19 @@ def section(spec, first, num):
         base['lanes'].append(lane)
         p = offset(
             path,
-            w * (ident - 0.5 - count / 2)
+            w * (abs(ident) - 0.5 - count / 2)
             if one
             else math.copysign(w * (abs(ident) - 0.5) + spec.get('median', 0.0) / 2, ident),
         )
-        if ident < 0:
+        if ident < 0 and not one:
             p.reverse()
         samples = [[*point, *d, 0.0, 0.0, 0.0, s] for point, d, s in coords(p)]
         ext['lanes'].append({**lane, 'samples': samples})
     if not ped:
-        speed = spec['limit']
-        ext['rules_b'] = [dict(type='MaxSpeed', values=[0.0, 0.0, speed])]
+        speed = spec['limit'] if one else spec.get('limit_back', spec['limit'])
+        ext['rules_a'] = [dict(type='MaxSpeed', values=[0.0, 0.0, speed])]
         if not one:
-            ext['rules_a'] = ext['rules_b']
+            ext['rules_b'] = [dict(type='MaxSpeed', values=[0.0, 0.0, spec['limit']])]
         for ident in sorted(lanes):
             for side in [0, 1] if ident > 0 else [1, 0]:
                 edge = side == 1 and abs(ident) == (count if one else count // 2)
@@ -128,6 +129,8 @@ def section(spec, first, num):
                     else 'Dashed'
                 )
                 ext['marks'].append(dict(side=side, lane=ident, flag=0, style=style, interval=[0.0, -1.0]))
+        if one:
+            ext['marks'].append(dict(side=0, lane=1, flag=0, style='SolidSingle', interval=[0.0, -1.0]))
     return base, ext
 
 

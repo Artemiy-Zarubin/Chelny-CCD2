@@ -27,10 +27,10 @@ def quick(s):
     start = meta['original_sections']
     graph = []
     for sec, lab in zip(pair[1]['sections'][start:], meta['paths']):
-        if sec['rules_b']:
+        if sec['rules_a']:
             for lane in sec['lanes']:
                 line = LineString([fromworld(x, y, s0) for x, y, s0, *v in lane['samples']])
-                graph.append((line, sec['rules_b'][0]['values'][2], lab))
+                graph.append((line, sec['rules_a'][0]['values'][2], lab))
     for k, b in enumerate(s['boxes']):
         kind, x, y, z, _, _, _, a, _ = b
         if not kind.startswith('speed'):

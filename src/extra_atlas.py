@@ -150,7 +150,7 @@ def posters(place, words):
         d, done = place(tag, i % 8 * 2, 13 + i // 8 * 0.5, 2, 0.5, bg, 2)
         words(d, title, (255, 62), 467, 102, ink, FONT)
         done()
-    for n, tag in enumerate(['essen', 'crossroads', 'kids', 'center', 'bread', 'dk', 'organ', 'super']):
+    for n, tag in enumerate(['essen', 'crossroads', 'kids', 'center', 'bread', 'dk', 'organ']):
         bg = ['#b51c25', '#f1f2eb', '#f5f6ef', '#eeeeea', '#188640', '#3d515a', '#e3ded2', '#194999'][n]
         d, done = place(tag, n % 4 * 4, 14 + n // 4, 4, 1, bg)
         if n == 0:
@@ -187,6 +187,27 @@ def posters(place, words):
             words(d, 'ДК  КАМАЗ', (256, 61), 472, 93, 'white', FONT)
         elif n == 6:
             words(d, 'ОРГАННЫЙ  ЗАЛ', (256, 61), 481, 96, '#574d40', FONT)
-        elif n == 7:
-            words(d, 'СУПЕРМАРКЕТ', (256, 61), 483, 86, '#abdc4a', FONT)
         done()
+    d, done = place('druz', 12, 15, 2, 0.5, '#20497d', 2)
+    d.rounded_rectangle((7, 7, 504, 120), 7, outline='white', width=4)
+    words(d, 'просп. ДРУЖБЫ НАРОДОВ', (255, 62), 464, 94, 'white', NARROW)
+    done()
+    d, done = place('exam', 14, 15, 2, 0.5, '#f0c419', 2)
+    d.rounded_rectangle((7, 7, 504, 120), 7, outline='#1d1d1b', width=5)
+    words(d, 'УЧЕБНЫЙ МАРШРУТ', (255, 62), 464, 94, '#1d1d1b', FONT)
+    done()
+    d, done = place('uturn', 12, 15.5, 0.5, 0.5, '#1d58a8', 4)
+    d.rounded_rectangle((5, 5, 250, 250), 20, outline='white', width=8)
+    d.arc((72, 44, 176, 148), 180, 360, fill='white', width=26)
+    d.rectangle((150, 94, 176, 208), fill='white')
+    d.rectangle((72, 94, 98, 158), fill='white')
+    d.polygon([(46, 150), (124, 150), (85, 212)], fill='white')
+    done()
+    d, done = place('mash', 12.5, 15.5, 2, 0.5, '#20497d', 2)
+    d.rounded_rectangle((7, 7, 504, 120), 7, outline='white', width=4)
+    words(d, 'ул. МАШИНОСТРОИТЕЛЬНАЯ', (255, 62), 464, 94, 'white', NARROW)
+    done()
+    d, done = place('complex48', 14.5, 15.5, 1.5, 0.5, '#235799', 2)
+    d.rounded_rectangle((7, 7, 376, 120), 8, outline='#fffcf2', width=4)
+    words(d, '48-й КОМПЛЕКС', (191, 62), 340, 83, '#fffcf2', FONT)
+    done()

@@ -67,6 +67,9 @@ def road_surface():
                 extension,
                 -0.007 if item['kind'] == 'link' else 0,
             )
+    from arterials import embankment
+
+    embankment()
     for pos in [(-2.2, 1183), (-550, 15)]:
         block('asphalt', *pos, H - 0.22, 19, 21, 0.41, pi / 3 if pos[1] > 100 else 0)
 
@@ -141,15 +144,17 @@ def starting_points():
     for entry in STARTS:
         label, ident, pos, side = (entry[key] for key in ('title', 'road', 'xy', 'offset'))
         r = next((r for r in roads if r['id'] == ident), None)
-        if r is None or abs(side) >= r['width'] / 2:
+        if r is None or abs(side) >= envelope(r) / 2:
             raise ValueError(f"{label} • проверьте код дороги {ident} и отступ {side}")
         line = LineString(offset(r['p'], side))
         d = line.project(Point(pos))
         p = line.interpolate(d)
         q = line.interpolate(d + 3)
         yaw = math.degrees(atan2(q.x - p.x, q.y - p.y))
-        slope = math.degrees(math.atan2(q.z - p.z, 3))
-        result.append(dict(title=label, road=ident, pose=[p.x, p.y, p.z, yaw], pitch=slope))
+        grade = math.degrees(math.atan2(q.z - p.z, 3))
+        rise = q.z - p.z + relief_at(q.x, q.y) - relief_at(p.x, p.y)
+        slope = math.degrees(math.atan2(rise, 3))
+        result.append(dict(title=label, road=ident, pose=[p.x, p.y, p.z, yaw], pitch=slope, grade=grade))
     return result
 
 
@@ -162,6 +167,7 @@ def layout():
     scene = dict(
         origin=SHIFT,
         extents=[W, L],
+        reduce=[ASIDE, REDUCE],
         junctionPads=[[*p, 2 * RAD[k] + 1, 2 * RAD[k] + 1, HEAD[k]] for k, (p, t, s) in STOP.items()],
         spawn=starts[0]['pose'],
         starts=starts,
@@ -247,6 +253,11 @@ def longmark(a, tag, p, t0, t1, width, raiseBy=0.024):
 
 
 def paint(a, model, index):
+    from uturns import covered, gap_at, medians
+    from streetside import cracks, edged
+
+    cracks(a)
+
     by = defaultdict(list)
     crossings = defaultdict(list)
     for x in model['zebraLinks']:
@@ -276,12 +287,15 @@ def paint(a, model, index):
                         continue
                     for side in (-1, 1):
                         pts = offset(path, side * (r.get('median', 0.0) * 0.5 + 0.17))
-                        for u, v in segments(pts):
-                            a.line('line', u, v, 0.124, 0.021)
+                        for u, v in segments(split(pts, 5) if r.get('uturns') else pts):
+                            if not gap_at(r, add(u, add(v, u, -1), 0.5)):
+                                a.line('line', u, v, 0.124, 0.021)
                     if r.get('median'):
                         route = split(path, 5)
                         cuts = [e[0] for e in by[r['id']]]
                         for u, v in segments(route):
+                            if covered(r, line.project(Point(u))):
+                                continue
                             if min([dist(p, u) for p in cuts] + [200]) < 20 and r['median'] < 4:
                                 continue
                             if (
@@ -335,7 +349,7 @@ def paint(a, model, index):
                         lo = 5.4 if first else seg.length - span
                         hi = span if first else seg.length - 5.4
                         longmark(a, 'line', seg, max(0, lo), hi, 0.133)
-        for sign in [-1, 1]:
+        for sign in [-1, 1] if edged(r) else []:
             pts = offset(path, sign * (w - 0.12))
             gaps = (
                 [pt for pt, p in by[r['id']]] if sign > 0 or not r['one'] or r['kind'] == 'service' else []
@@ -347,6 +361,7 @@ def paint(a, model, index):
                 longmark(a, 'line', s, at, max(0, cut - stop), 0.14, 0.026)
                 at = min(cut + stop, s.length)
             longmark(a, 'line', s, at, s.length, 0.14 if major else 0.106, 0.024)
+    medians(a, model)
     from striping import junction_lanes
 
     junction_lanes(a, model)
@@ -395,6 +410,11 @@ def sign(index, a, tag, x, y, z, angle, size=1.0, height=2.61):
         'push',
         'essenpointer',
         'complex65',
+        'complex48',
+        'chul',
+        'mash',
+        'druz',
+        'exam',
     ):
         span, l = (
             (1.51, 0.64)
@@ -431,10 +451,16 @@ def signal_markings(a, model, index):
         a.line('line', at(5.1, left), at(5.1, w), 0.44, 0.027)
         pole = lamp['xyz']
         index.placed.append(pole)
+
+        def at_edge(i):
+            return abs(i * 0.86) < w and (lamp['one'] or abs(0.86 * i) >= max(0.71, lamp['median'] * 0.5))
+
         for i in range(-floor(w / 0.86), floor(w / 0.86) + 1):
             if not lamp['one'] and abs(0.86 * i) < max(0.71, lamp['median'] * 0.5):
                 continue
             a.line('zebra', at(0.36, i * 0.86), at(3.37, i * 0.86), 0.48, 0.027)
+            if at_edge(i + 1):
+                a.line('gold', at(0.36, i * 0.86 + 0.43), at(3.37, i * 0.86 + 0.43), 0.36, 0.026)
         yaw = atan2(v, u)
         sign(index, a, 'stopline', *at(7.08, w + 1.6), yaw, height=2.36)
         sign(
@@ -512,6 +538,9 @@ def equipment(a, model, index):
         ]
     )
     boulevard.frames(a, model, index)
+    from uturns import boards
+
+    boards(a, model, index)
     from priority import junction_equipment
 
     junction_equipment(a, model, index)
@@ -558,7 +587,9 @@ def equipment(a, model, index):
                     roadside('turnWarn', 64, 1.26)
                 else:
                     for m in range(75, int(l - 48), 385 if r['kind'] == 'avenue' else 471):
-                        roadside('speed' + str(r['limit']), m, 1.07)
+                        roadside(
+                            'speed' + str(r.get('limit_back', r['limit']) if rev else r['limit']), m, 1.07
+                        )
                     if r['id'] in ('T+', 'T-'):
                         for px in (-118, 118):
                             roadside('speed60', line.project(Point(px, 0)), 1.02)
@@ -569,12 +600,8 @@ def equipment(a, model, index):
                     ):
                         for j in range(163, int(l - 60), 520):
                             name = r.get('name', 'kamaz')
-                            if r['id'] == 'SD' and j > 1071:
-                                name = 'mira'
-                            if r['id'] == 'UB' and j > 585:
-                                name = 'bel'
-                            if r['id'] == 'UP' and j > 943:
-                                name = 'push'
+                            if r['id'] == 'SD' and j > 830:
+                                name = 'druz'
                             roadside(name, l - j if rev else j, height=3.35)
                     if r['id'] in ('M-', 'M+', 'T+', 'T-'):
                         roadside(
@@ -642,6 +669,9 @@ def equipment(a, model, index):
             p = add(g, (cos(t), sin(t)), 42.0)
             q = add(p, (-sin(t), cos(t)), i * 3.35)
             sign(index, a, 'keepRight', *q, H, t + pi if i < 0 else t, 0.94, 1.91)
+    import marked
+
+    marked.draw(a, model, index)
     model['signs'] = dict(
         Counter(
             b[0]

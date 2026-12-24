@@ -2,6 +2,7 @@
 
 from scene import *
 import polyakova as vp
+import complex48
 from dataclasses import dataclass, field
 from cladding import PLATES
 from frontsigns import sign, plate, numbers, uvtag, extensions
@@ -54,6 +55,10 @@ ARTWORK = (1583.0, 2811.0)
 STREET_TOWERS = {'52506866': '25/07А', '52506867': '25/07Б'}
 
 
+def numbered(label):
+    return label in PLATES or label in numbers or label in extensions or label in complex48.HOUSES
+
+
 def classify(k, t, floors, style):
     if k in vp.CUSTOM:
         return 'peters' if k in vp.PETERS else 'moskovsky'
@@ -84,6 +89,8 @@ def detailed(k, t, style, d, p):
         return 2
     if 1160 < x < 2780 and 2150 < y < 3485 and (style in ('curtain', 'arch', 'gold', 'loft') or d < 210):
         return 2 if d < 97 else 1
+    if style == 'panel' and byid[k][1].get('addr:housenumber', '').startswith('48/'):
+        return 1 if d < 150 else 0
     if style in ('panel', 'ochre') and d < 90 and y > 2040:
         return 1
     return 0
@@ -220,7 +227,7 @@ def entry(w, x, label, old, step):
             w.tile('rail', x + s * 1.175, u, H + 0.4, 0.055, 0.055, 0.976)
     for j in range(3):
         w.tile('granite' if old else 'concrete', x, 0.75 + 0.427 * j, H + 0.1 - 0.112 * j, 2.65, 0.53, 0.26)
-    if label in PLATES or label in numbers or label in extensions:
+    if numbered(label):
         w.panel(plate(label), x + 1.397, 0.185, H + 1.853, 0.736, 0.408, 'alum', 0.217)
 
 
@@ -381,7 +388,8 @@ def color_mosaic(w, l, r, z, t, i, f, seed):
 def shortend(w, tag, label, k, base, roof, floors, step):
     wid = w.len
     mid = wid / 2
-    w.plaster('@cast' if tag in ('tower', 'panel') else '@brick', 0, wid, base, roof)
+    skin = '@panel48' if label.startswith('48/') else '@cast'
+    w.plaster(skin if tag in ('tower', 'panel') else '@brick', 0, wid, base, roof)
     if tag in ('tower', 'panel'):
         for j in range(1, floors):
             z = base + step * j
@@ -394,7 +402,7 @@ def shortend(w, tag, label, k, base, roof, floors, step):
         w.patch(
             uvtag('@mir', 0.003, 0.003, 0.997, 0.997), 0.05, wid - 0.05, base + 0.048, roof + 0.57, 0.031
         )
-    elif label in PLATES or label in numbers or label in extensions:
+    elif numbered(label):
         w.panel(plate(label), mid, 0.125, roof - 4.1, min(4.05, wid * 0.36), 1.983, 'alum', 0.174)
     w.cornice(roof, 'parapet' if tag in ('panel', 'tower') else 'buff')
     return int(art)
@@ -438,6 +446,8 @@ def main_skin(tag, label, k, i, f):
         return '@brick' if f else '@kiln'
     if tag == 'gold' or tag == 'ochre':
         return '@brick' if f > 0 else '@kiln'
+    if label.startswith('48/'):
+        return '@panel48'
     if tag == 'panel' or tag == 'tower':
         return '@cast' if f else ('@stucco' if label in ('26/15', '26/08', '26/12') else '@cast')
     if tag == 'curve':
@@ -669,11 +679,7 @@ def house(a, p, k, t, floors, style, lod, seed, base):
                     w.tile('white', x, 2.104, H + 2.754, 3.349, 0.122, 0.252, True)
                 record['entry_nodes'].append(dict(node=node, point=[round(v, 2) for v in w.pt(x)]))
         w.cornice(roof, shell, 0.894 if style in ('mosaic', 'curtain') else 0.66)
-        if (
-            L > 18
-            and (label in PLATES or label in numbers or label in extensions)
-            and (len(exterior) < 6 or L > 40)
-        ):
+        if L > 18 and numbered(label) and (len(exterior) < 6 or L > 40):
             x = min(5.0, L * 0.18)
             if k in vp.MAPPED:
                 px = cell * 0.5

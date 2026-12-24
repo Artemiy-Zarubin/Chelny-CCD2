@@ -37,7 +37,7 @@ class Installation(unittest.TestCase):
         original = {name: pristine[name] for name in game.NAV}
         metadata = {
             'original': {**original, game.BASE: game.digest(self.paths[game.BASE])},
-            'release_11': game.BUILD['release_11'],
+            **{k: v for k, v in game.BUILD.items() if k.startswith('release_')},
         }
         stack.enter_context(
             patch.multiple(

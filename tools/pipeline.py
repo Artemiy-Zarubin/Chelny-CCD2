@@ -1,5 +1,6 @@
 """Build steps are isolated processes. The layout modules keep global state."""
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import os
 import subprocess
@@ -24,17 +25,24 @@ def run(*arguments, pak=None, cwd=ROOT, extra=None):
     print(f'  {time.monotonic() - t:.1f} с', flush=True)
 
 
+# Steps of one group read the same finished files and write different ones.
+STAGES = (
+    ('city_v2.py',),
+    ('network.py',),
+    ('building_test.py', 'carto.mjs', 'survey_test.py', 'route_test.py'),
+    ('native.py',),
+    ('verify_map.py',),
+)
+
+
 def compile_map(pak):
     (OUT / 'textures').mkdir(exist_ok=True, parents=True)
-    for name in (
-        'city_v2.py',
-        'building_test.py',
-        'carto.mjs',
-        'network.py',
-        'survey_test.py',
-        'native.py',
-        'route_test.py',
-        'verify_map.py',
-    ):
+
+    def step(name):
         argv = ['node'] if name.endswith('.mjs') else [sys.executable, '-u']
         run(*argv, 'src/' + name, pak=pak)
+
+    for group in STAGES:
+        with ThreadPoolExecutor(len(group)) as pool:
+            for task in [pool.submit(step, name) for name in group]:
+                task.result()

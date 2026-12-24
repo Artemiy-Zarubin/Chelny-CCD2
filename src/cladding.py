@@ -31,7 +31,7 @@ COLORS = {
     'tile': '#b59d89',
     'pink': '#ba806f',
     'rust': '#993e2e',
-    'plinth': '#705345',
+    'plinth': '#47484b',
     'pavement': '#a7a69e',
     'line': '#f3f4ea',
     'gold': '#e7bd53',
@@ -310,7 +310,7 @@ def draw():
         ('palitra', 'ПАЛИТРА', '#e4dfcd', '#194f91'),
         ('tower', '2.18', '#17364e', '#eff6f5'),
         ('hall', 'МЭРИЯ', '#514f47', '#f7da8a'),
-        ('mall', 'ТОРГОВЫЙ ЦЕНТР', '#293e53', '#efeddb'),
+        ('chul', 'просп. ЧУЛМАН', '#20497d', 'white'),
         ('market', 'ПРОДУКТЫ', '#975140', '#fff9da'),
         ('drug', 'АПТЕКА', '#1c764d', '#fffdf4'),
         ('bakery', 'ПЕКАРНЯ', '#f5e3bb', '#854421'),
@@ -334,24 +334,46 @@ def draw():
     ]
     for i, (tag, title, bg, ink) in enumerate(labels):
         d, done = place(tag, i % 8 * 2, 10 + (i // 8) * 0.5, 2, 0.5, bg, 2)
-        if 8 <= i <= 19:
+        if 8 <= i <= 19 or tag == 'chul':
             d.rounded_rectangle((7, 7, 504, 120), 7, outline=ink, width=4)
         words(d, title, (255, 62), 464, 94, ink, FONT if i < 8 or 16 <= i <= 19 else NARROW)
         done()
     posters(place, words)
     assert len(COLORS) <= 128
     sheet.save('work/cladding.png')
-    result = []
-    for level in range(12):
-        n = max(4, 2048 >> level)
-        buf = io.BytesIO()
-        img = sheet if n == 2048 else sheet.resize((n, n), Image.Resampling.LANCZOS)
-        img.save(buf, format='DDS', pixel_format='DXT1')
-        out = buf.getvalue()[128:]
-        assert len(out) == n * n // 2, (level, len(out))
-        result.append(out)
-    return slots, result
+    finish(sheet, slots)
+    return slots
+
+
+METAL = ('steel', 'silver', 'alum', 'rim', 'rail', 'reflect', 'storm', 'slate')
+GLASS = ('glaze', 'shadowblue', 'sandglass', 'orangeglass')
+LETTERS = ('palitra', 'tower', 'market', 'drug', 'bakery', 'cafe', 'monday', 'store', 'garage')
+
+SHINING = set(
+    'kari mv dns coffee dodo burger temp dub vostok magnit pyat pharma clever akibank clinic mil '
+    'essen crossroads kids center bread dk organ'.split()
+)
+
+
+def finish(sheet, slots):
+    """Gloss of metal and glass, and shop signs that glow in the dark."""
+    mask = Image.new('RGB', sheet.size, (0, 190, 255))
+    night = Image.new('RGB', sheet.size)
+    for key, (l, r, t, b) in slots.items():
+        spot = [round(v * 2048) for v in (l, t, r, b)]
+        cell = (spot[0] - 3, spot[1] - 3, spot[2] + 3, spot[3] + 3)
+        if key in METAL:
+            mask.paste((92, 128, 255), cell)
+        elif key in GLASS:
+            mask.paste((120, 40, 255), cell)
+        elif key in LETTERS or key in SHINING:
+            mask.paste((0, 110, 255), cell)
+            night.paste(sheet.crop(cell).point(lambda v: v * 5 // 8), cell)
+    folder = Path('work/textures')
+    folder.mkdir(parents=True, exist_ok=True)
+    mask.save(folder / 'CladdingMask.png')
+    night.save(folder / 'CladdingNight.png')
 
 
 if __name__ == '__main__':
-    print(len(draw()[0]))
+    print(len(draw()))

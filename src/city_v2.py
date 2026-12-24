@@ -26,6 +26,18 @@ def build(full=True, preview=False):
     homes = architecture.build_footprints(a, scene, boundary, index.highway)
     assert architecture.SPECIAL <= {r['osm'] for r in scene['buildings']}
     district_detail.streets(a, scene, index, homes)
+    from streetside import fences
+
+    fences(a, scene, index)
+    import landmarks
+
+    landmarks.build(a, scene, index)
+    import decor
+
+    decor.build(a, scene, index, homes)
+    import horizon
+
+    horizon.build(a, scene)
     from carpet import carriageways
 
     carriageways(a, scene)
@@ -35,10 +47,25 @@ def build(full=True, preview=False):
         Counter(b[0] for b in boxes),
         sum(a.counts.values()),
     )
+    from exam import solve
+    from traffic import assemble
+
+    copy = dict(scene)
+    scene['exam'] = solve(copy, *assemble(copy))
     Path('work/built.json').write_text(json.dumps(scene, ensure_ascii=False, separators=(',', ':')), 'utf8')
     if preview:
         a.emit(scene, preview=Path('work/preview'))
-        data = {key: scene[key] for key in ('boxes', 'lamps', 'batches', 'images')}
+        from relief import lift, place
+
+        data = {key: scene[key] for key in ('batches', 'images', 'reliefs')}
+        data['boxes'] = [b[:9] for b in place(scene['boxes'], scene.get('anchors', ()))]
+        data['lamps'] = [
+            dict(q, xyz=[*q['xyz'][:2], q['xyz'][2] + lift(*q['xyz'][:2])]) for q in scene['lamps']
+        ]
+        views = json.loads(Path('data/views.json').read_text('utf8'))
+        data['views'] = {
+            k: [x, y, z + lift(x, y), u, v, w + lift(u, v), f] for k, (x, y, z, u, v, w, f) in views.items()
+        }
         Path('work/preview.json').write_text(
             json.dumps(data, ensure_ascii=False, separators=(',', ':')), 'utf8'
         )

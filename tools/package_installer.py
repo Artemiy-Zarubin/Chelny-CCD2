@@ -55,6 +55,10 @@ def main():
         'native',
         'route_test',
         'verify_map',
+        'check_surface',
+        'qa',
+        'bends',
+        'relief_test',
         'PIL.DdsImagePlugin',
         'PIL.ImageFont',
     ):
@@ -66,13 +70,19 @@ def main():
             raise ValueError(file)
         args.extend(['--add-data', str(file) + ':' + target])
 
-    for group in ('data/*.json', 'assets/textures/*.png', 'assets/cc0/*.jpg', 'LICENSES/*.txt'):
+    for group in (
+        'data/*.json',
+        'assets/textures/*.png',
+        'assets/cc0/*.jpg',
+        'assets/cc0/*.png',
+        'LICENSES/*.txt',
+    ):
         for file in sorted(ROOT.glob(group)):
             include(file, file.parent.relative_to(ROOT).as_posix())
     for name in ('LICENSE', 'NOTICE.md', 'chelny.py', 'requirements.txt', 'src/decompress.mjs'):
         include(ROOT / name, '.')
     include(ROOT / 'src/carto.mjs', 'src')
-    include(ROOT / 'docs/images/Chelny-11-Shop.jpg', 'docs/images')
+    include(ROOT / 'docs/images/Chelny-14-Shop.jpg', 'docs/images')
     include(node, '.')
     include(license_path, 'LICENSES')
     include(Path(sys.base_prefix) / 'LICENSE.txt', 'LICENSES/python')

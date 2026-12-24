@@ -264,6 +264,31 @@ def footprint_collision(p, full):
         )
 
 
+def rooms(patch, plain, width, base, height, color, rng):
+    """Cover equal neighbouring rooms with one face. The sheets hold eight rooms by two floors per finish."""
+    done = set()
+    for i, j in sorted(plain, key=lambda q: (q[1], q[0])):
+        if (i, j) in done:
+            continue
+        kind = plain[i, j]
+        n = 1
+        while n < 8 and plain.get((i + n, j)) == kind and (i + n, j) not in done:
+            n += 1
+        rows = 2 if all(plain.get((i + t, j + 1)) == kind for t in range(n)) else 1
+        done |= {(i + t, j + r) for t in range(n) for r in range(rows)}
+        sheet, first = ('@bays', 6) if kind[0] else ('@flats', 2 * color)
+        x, y = rng.randrange(9 - n), first + (rng.randrange(2) if rows == 1 else 0)
+        l, r, t, b = x / 8 + 0.0022, (x + n) / 8 - 0.0022, y / 8 + 0.0022, (y + rows) / 8 - 0.0022
+        patch(
+            (sheet, ((l, b), (r, b), (l, t), (r, t))),
+            i * width,
+            (i + n) * width,
+            base + j * height,
+            base + (j + rows) * height,
+            kind[1],
+        )
+
+
 def envelope(a, p, k, t, floors, d, seed, audit):
     rng = Random(seed)
     num = 0
@@ -295,6 +320,9 @@ def envelope(a, p, k, t, floors, d, seed, audit):
     )
     roof = plinth + floorHeight * floors
     color = rng.randrange(4) if not special else 0 if k == '49962272' else 1
+    if t.get('addr:housenumber', '').startswith('48/'):
+        # The complex is built of bare grey panels.
+        color = 2 * (seed % 2)
     shell = ['panel', 'ivory', 'parapet', 'cream2'][color]
     if k == HALL:
         shell = 'marble'
@@ -398,6 +426,7 @@ def envelope(a, p, k, t, floors, d, seed, audit):
                             0.03,
                         )
             else:
+                plain = {}
                 for i in range(n):
                     left = i * cell
                     right = left + cell
@@ -414,11 +443,9 @@ def envelope(a, p, k, t, floors, d, seed, audit):
                         z = plinth + j * floorHeight
                         if isGlass or (hasShops and j == 0):
                             tag = 'glass' + str(rng.randrange(8) + (0 if k == PALITRA else 8))
-                        elif j > 0 and bay:
-                            tag = 'bal' + str(rng.randrange(16))
+                            patch(tag, left, right, z, z + floorHeight, extra if j > 0 else 0)
                         else:
-                            tag = 'apt' + str(color * 16 + rng.randrange(16))
-                        patch(tag, left, right, z, z + floorHeight, extra if j > 0 else 0)
+                            plain[i, j] = j > 0 and bay, extra if j > 0 else 0
                     if close and (i + 2) % 7 == 0 and n > 5 and not isGlass:
                         tile('steel', mid, 0.12, H + 1.24, 1.76, 0.32, 2.77)
                         patch('glass14', mid - 0.73, mid + 0.73, H + 0.11, H + 2.44, 0.32)
@@ -437,6 +464,7 @@ def envelope(a, p, k, t, floors, d, seed, audit):
                             patch(HOMES[k], mid + 0.91, mid + 1.49, H + 1.81, H + 2.15, 0.13)
                     if close and isResidential and n > 5 and (i + 4) % 8 == 0:
                         tile('wet', left, 0.09, (plinth + roof) / 2, 0.12, 0.17, roof - plinth)
+                rooms(patch, plain, cell, plinth, floorHeight, color, rng)
                 if hasShops and length > 12 and close and k != PALITRA:
                     tile('slate', length / 2, 0.67, plinth + floorHeight - 0.15, length, 1.36, 0.21, True)
                     for i in range(0, n - 2, 5):
@@ -491,6 +519,8 @@ def envelope(a, p, k, t, floors, d, seed, audit):
 
 
 def build_footprints(a, model, collision, distances):
+    import complex48
+
     limits = world_clip(7)
     used = []
     for i, (ident, ns, t) in enumerate(ways):
@@ -502,6 +532,7 @@ def build_footprints(a, model, collision, distances):
         p = p.intersection(limits)
         if p.area < 27:
             continue
+        whole = p
         delta = p.distance(distances)
         if delta > 480 and p.area < 430:
             continue
@@ -528,6 +559,7 @@ def build_footprints(a, model, collision, distances):
         if t['building'] == 'construction' and floors > 14:
             floors = 5
         floors = max(1, min(30, floors))
+        sections = []
         for piece in parts(p):
             if piece.area < 27:
                 continue
@@ -542,12 +574,26 @@ def build_footprints(a, model, collision, distances):
                 continue
             if ident in SPECIAL:
                 print(ident, t.get('name', ''), int(piece.area), round(delta, 1), floors)
-            height = envelope(
-                a, reduced, ident, t, floors, delta, i + 262, model.setdefault("elevations", [])
-            )
+            spot = reduced.centroid.coords[0]
+            slope = max(abs(relief_at(*q) - relief_at(*spot)) for q in reduced.exterior.coords)
+            # Compact buildings stand level. Long blocks step along the street with the ground.
+            a.anchor = spot if slope < 0.65 else 'follow'
+            first = len(boxes)
+            records = model.setdefault('elevations', [])
+            known = len(records)
+            a.hold()
+            height = envelope(a, reduced, ident, t, floors, delta, i + 262, records)
+            a.release(None if ident in CUSTOM or ident in SPECIAL else reduced, H + height - 1.6)
+            if slope < 0.65 and len(boxes) > first:
+                model.setdefault('anchors', []).append([first, len(boxes), *spot])
+            a.anchor = None
+            for record in records[known:]:
+                record['part'] = len(sections)
+            sections.append((reduced, height))
             model['buildings'].append(
                 dict(
                     osm=ident,
+                    part=len(sections) - 1,
                     name=t.get('name') or t.get('addr:housenumber', ''),
                     floors=floors,
                     height=round(height, 2),
@@ -557,4 +603,6 @@ def build_footprints(a, model, collision, distances):
                 )
             )
             used.append(reduced)
+        if len(sections) > 1 and ident in complex48.ARCHES:
+            complex48.archway(a, whole, sections, complex48.ARCHES[ident], floors)
     return used

@@ -3,6 +3,7 @@
 from collections import defaultdict
 from math import hypot
 from network import key
+import complex48
 from shapely.geometry import LineString
 
 QUIET = {
@@ -34,7 +35,11 @@ APPROACH = {
 VP_COURTS = set(
     'PineWay Clearway Sports Lime AmberEast Acacia Rainbow Playground63 Lower Western63 Cherry Park63 Sunrise BrickIn BrickFront BrickSouth Blossom BrickGate BrickLink'.split()
 )
-COURTS = VP_COURTS | {'Mosaic', 'MosaicWest', 'Amber', 'School', 'SchoolEast', 'PolyCourt', 'ArchCourt'}
+COURTS = (
+    VP_COURTS
+    | {'Mosaic', 'MosaicWest', 'Amber', 'School', 'SchoolEast', 'PolyCourt', 'ArchCourt'}
+    | complex48.CODES
+)
 SPINES = {
     'KBack',
     'PolySide',
@@ -48,6 +53,8 @@ SPINES = {
     'Kamal',
     'Kutuy',
     'Essen',
+    'Dom48',
+    'Side48',
 }
 CONTINUATIONS = {'SyuLastTurn', 'Yreturn'}
 HGV_FREE = (
@@ -84,16 +91,16 @@ def profile(spec):
         if (code in HGV_FREE or kind in ('turn', 'access')) and code not in CONTINUATIONS
         else [0, 1, 2, 3]
     )
-    if code in QUIET or kind in ('link', 'turn', 'ring') or length < 38:
+    if code in QUIET or kind in ('link', 'turn', 'ring', 'return') or length < 38:
         rate = 0.0
     elif code in COURTS:
-        rate = 0.024
+        rate = 0.012
     elif code in ('Yfront', 'Ybay', 'Yaccess', 'Yspur'):
-        rate = 0.065
+        rate = 0.035
     elif kind in ('service', 'access'):
-        rate = 0.09
+        rate = 0.045
     else:
-        rate = 0.22
+        rate = 0.1
     return modes, rate
 
 
@@ -139,11 +146,23 @@ def preferred(arms):
     tier = max(map(rank, arms))
     if len(arms) <= 2:
         return set()
+
+    def through():
+        # Equal streets: the straightest pair carries the main road, like on the ground.
+        pairs = [
+            (a['d'][0] * b['d'][0] + a['d'][1] * b['d'][1], a['n'], b['n'])
+            for i, a in enumerate(arms)
+            for b in arms[i + 1 :]
+            if rank(a) == rank(b) == tier
+        ]
+        best = min(pairs, default=(1, None, None))
+        return set(best[1:]) if best[0] < -0.93 else set()
+
     continuous = {
         a['spec']['id'] for a in arms if sum(b['spec']['id'] == a['spec']['id'] for b in arms) > 1
     }
     if not continuous and all(rank(a) == tier for a in arms):
-        return set()
+        return through()
     return {
         a['n']
         for a in arms
@@ -156,11 +175,28 @@ def preferred(arms):
     }
 
 
+# Share of traffic that chooses a street, relative to the plain straight-or-turn split.
+# Vakhitova ends at Chulman and the ramps have one lane each, so fewer cars head there.
+DEMAND = {
+    'VahW-': 0.35,
+    'TatW-': 0.5,
+    'TufE+': 0.6,
+    'CloSE': 2.6,
+    'CloNE': 2.2,
+    'CloES': 0.6,
+    'U41576407': 6.0,
+    'U45031998': 3.0,
+    'U1014025515': 4.0,
+    'U41576440': 3.0,
+}
+
+
 def transfer_cost(source, target, turn, default):
     a = source['spec']['id']
     b = target['spec']['id']
     if a == b:
         return default
+    default *= DEMAND.get(b, 1.0)
     if b in ('BreadIn', 'BreadOut') and a in ('Y+', 'M3+'):
         return 0.0
     if a == 'BreadRow' and b == 'BreadLoop':
@@ -188,7 +224,7 @@ def transfer_cost(source, target, turn, default):
     if b == 'Yaccess':
         return 0.21
     if target['spec']['kind'] == 'turn':
-        return 0.068
+        return 0.068 * DEMAND.get(b, 1.0)
     if target['spec']['kind'] == 'service' and source['spec']['kind'] == 'avenue':
         return 0.12
     return default

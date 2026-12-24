@@ -144,6 +144,28 @@ def plaza(a, world, index):
     ]
 
 
+# Crown width and height of a full-grown tree, then the clearance kept from the carriageway.
+CROWNS = {
+    'tree': (7.9, 6.67, 5.63),
+    'canopy': (12.3, 10.66, 8.71),
+    'birch': (5.7, 11.0, 3.4),
+    'linden': (5.6, 9.2, 3.5),
+    'spruce': (3.6, 9.4, 2.6),
+}
+# Rows seen on the street panoramas. Other avenues are planted with a mix.
+ROWS = {'Chu': 'birch', 'Mash': 'linden', 'Avt': 'birch', 'A1': 'linden', 'A2': 'birch', 'O2': 'birch'}
+
+
+def species(x, y):
+    """Neighbouring trees repeat each other, as groves and rows do."""
+    patch = Random(floor(x / 38) * 7919 + floor(y / 38) * 104729).random()
+    own = Random(round(x * 10) * 31 + round(y * 10)).random()
+    pick = patch if own < 0.7 else own
+    return next(
+        k for k, top in (('birch', 0.34), ('linden', 0.6), ('tree', 0.86), ('spruce', 1.01)) if pick < top
+    )
+
+
 def streets(a, world, index, houses):
     limit = world_clip(8)
     from forecourt import parking
@@ -158,6 +180,9 @@ def streets(a, world, index, houses):
 
     paved = [pEssen, *railways(a, world, index)]
     courtyard = index.exclusion.buffer(0.65)
+    import complex48
+
+    home48 = complex48.zone()
     prepare(courtyard)
     for k, ns, t in ways:
         hw = t.get('highway')
@@ -232,6 +257,7 @@ def streets(a, world, index, houses):
                 or 1440 < p[0][0] < 3110
                 and 2320 < p[0][1] < 3420
                 and not pEssen.intersects(part)
+                or home48.contains(Point(p[0]))
             )
             path = [(x, y, topZ) for x, y in p]
             if car and (near or k in PORCH_WAYS):
@@ -241,7 +267,7 @@ def streets(a, world, index, houses):
 
                 t0 = 0.0
                 for u, v in segments(path):
-                    ribbon(a, '@asphalt' if car else '@path', u, v, width, 0.012, 2.4 if car else 10.43, t0)
+                    ribbon(a, '@asphalt' if car else '@path', u, v, width, 0.012, 6.0 if car else 10.43, t0)
                     t0 += dist(u, v)
             world['paths'].append((k, path, car))
             paved.append(LineString(path).buffer(width * 0.49, quad_segs=2))
@@ -253,14 +279,20 @@ def streets(a, world, index, houses):
 
     gardens.frontages(a, world, index, houses, paved)
     lots.populate(a, world, index, houses, paved)
+    complex48.roadside(a, world, index, houses, paved)
+    complex48.other_yards(a, world, index, houses, paved)
     import yards
 
     yards.build(a, world, index, houses, paved)
+    complex48.grounds(a, world, index, houses, paved)
     clearance = STRtree(
         [*paved, *houses, *[LineString(r['p']).buffer(2, quad_segs=3) for r in world['walks']]]
     )
     spots = defaultdict(list)
     foot = STRtree([LineString(r['p']) for r in world['walks']])
+    arches = STRtree(
+        [LineString([local(n) for n in ns]) for _, ns, t in ways if t.get('tunnel') == 'building_passage']
+    )
 
     def free(x, y, d=5.8):
         cx, cy = floor(x / 10), floor(y / 10)
@@ -271,9 +303,13 @@ def streets(a, world, index, houses):
         return True
 
     vegetation = 0
+    from arterials import raised
+
+    slopes = raised()
+    prepare(slopes)
     furnished = STRtree([Point(x, y) for x, y, z in index.placed if abs(z - H) <= 4.0])
 
-    def tree(x, y, scale, specimen=False):
+    def tree(x, y, scale, specimen=False, kind=None):
         nonlocal vegetation
         if not limit.contains(Point(x, y)) or not free(x, y):
             return False
@@ -286,26 +322,29 @@ def streets(a, world, index, houses):
             and -146 < y < -94
         ):
             return False
+        kind = kind or species(x, y)
+        if specimen and kind == 'tree':
+            kind = 'canopy'
+        across, tall, margin = CROWNS[kind]
         p = Point(x, y)
-        radius = (8.71 if specimen else 5.63) * scale + 0.61
+        if slopes.contains(p):
+            return False
+        radius = margin * scale + 0.61
         if (
             index.exclusion.contains(p)
             or not index.free(x, y, H, radius, True)
             or len(furnished.query(p, predicate='dwithin', distance=4.0))
         ):
             return False
-        if len(foot.query(p, predicate='dwithin', distance=radius + 0.9)):
+        if len(foot.query(p, predicate='dwithin', distance=across * scale * 0.71 + 0.85)):
             return False
         if len(clearance.query(p, predicate='dwithin', distance=2.61)):
             return False
+        if len(arches.query(p, predicate='dwithin', distance=across * scale * 0.72 + 3.2)):
+            return False
         vegetation += 1
         spots[floor(x / 10), floor(y / 10)].append((x, y))
-        if specimen:
-            block(
-                'canopy', x, y, H - 0.27 + 5.33 * scale, 12.35 * scale, 12.2 * scale, 10.66 * scale, x % pi
-            )
-        else:
-            block('tree', x, y, H - 0.26 + 3.335 * scale, 7.64 * scale, 8.24 * scale, 6.67 * scale, x % pi)
+        block(kind, x, y, H - 0.27 + tall * scale / 2, across * scale, across * scale, tall * scale, x % pi)
         return True
 
     rand = Random(11295)
@@ -351,16 +390,20 @@ def streets(a, world, index, houses):
             continue
         line = index.lines[roads.index(r)]
         w = envelope(r) * 0.5
+        row = ROWS.get(next((k for k in ROWS if r['id'].startswith(k)), ''), 'mixed')
         for direction in [-1, 1]:
-            if direction < 0 and r['one']:
+            # The wide median of Chulman carries its own birches.
+            if direction < 0 and r['one'] and not r['id'].startswith('Chu'):
                 continue
-            for j in range(31, int(line.length - 30), 13):
-                if rand.random() < 0.19:
+            for j in range(31, int(line.length - 30), 11):
+                if rand.random() < 0.13:
                     continue
-                s, t = index.sample(r, j, False, (w + rand.uniform(8.35, 15.2)) * direction)
-                if -466 < s[0] < -70 and -174 < s[1] < -73:
+                shift = rand.uniform(4.6, 6.2) if rand.random() < 0.8 else rand.uniform(9.0, 15.0)
+                s, t = index.sample(r, j, False, (w + shift) * direction)
+                if -466 < s[0] < -70 and -174 < s[1] < -73 or abs(s[2] - H) > 0.4:
                     continue
-                plant(s[:2])
+                kind = None if row == 'mixed' or rand.random() < 0.22 else row
+                tree(*s[:2], rand.uniform(0.8, 1.15), rand.random() < 0.12, kind)
     for n in range(3400):
         if vegetation >= 2300:
             break
@@ -369,10 +412,15 @@ def streets(a, world, index, houses):
         if -468 < x < -64 and -176 < y < -71 or abs(x) < 227 and abs(y) < 71:
             continue
         plant((x, y))
+    world['groves48'] = complex48.groves(tree)
+    complex48.fences(a, index, houses, paved)
     total_before = vegetation
     gardens.lines(world, index, tree)
     world['avenueTrees'] = vegetation - total_before
     gardens.courtyards(world, index, tree, limit, clearance, foot, free)
+    import horizon
+
+    horizon.plant(world, index, tree, houses, paved)
     world['trees'] = vegetation
     for tag in ('parkingSign', 'transit'):
         world['signs'][tag] = sum(b[0] == tag for b in boxes)

@@ -1,11 +1,53 @@
-"""Original static vehicles for marked bays. X points to the front axle."""
+"""Static vehicles for marked bays. X points to the front axle.
+
+The map uses the cars of the game. The previewer has no game files, it draws the original models below.
+"""
+
+import sys
 
 from scene import *
 from math import tau
 from street_atlas import part, plate
 
 
+DRAWN = '--preview' in sys.argv
+
+
 def car(a, x, y, theta, rng, z0=H - 0.045):
+    if DRAWN:
+        return drawing(a, x, y, theta, rng, z0)
+    from props import CARS, PAINTS
+
+    style = rng.randrange(len(CARS))
+    model, (_, size, middle, axles, track, radius, _) = list(CARS.items())[style]
+    colour = rng.choice((0, 0, 0, 1, 1, 1, 2, 2, 3, 3, 4, 5, 6))
+    assert colour < len(PAINTS)
+    c, s = cos(theta), sin(theta)
+
+    def at(l, w):
+        return x + l * c - w * s, y + l * s + w * c
+
+    shift = -(axles[0] + axles[1]) / 2 * 0.4
+    block('auto' + model + str(colour), *at(middle[0] + shift, 0), z0 + middle[2], *size, theta)
+    for l in axles:
+        for side in (1, -1):
+            single = model == 'Tigris'
+            role = 'wheelLeft' if side == 1 or single else 'wheelRight'
+            turn = pi if single and side == -1 else 0.0
+            block(
+                role + model,
+                *at(l + shift, side * track),
+                z0 + radius,
+                2 * radius,
+                0.23,
+                2 * radius,
+                theta + turn,
+            )
+    block('rail', *at(shift, 0), z0 + 0.497, size[0] * 0.86, 1.36, 0.42, theta)
+    return style, size[0] / 4.36
+
+
+def drawing(a, x, y, theta, rng, z0):
     style = rng.randrange(6)
     paint = rng.choice(
         [

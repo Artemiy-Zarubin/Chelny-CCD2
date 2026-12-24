@@ -3,11 +3,12 @@
 from pathlib import Path
 import math, struct, uuid, json
 from district import create, ATLAS, texture
-from props import SHAPES, pivot, imports as extra_imports
+from props import PAINTED, SHAPES, paint_ref, pivot, imports as extra_imports
 from level import Package, loadmap
 from overlay import make, pack
 from inspectpak import index, pak, chunks
-from scene import ue
+from relief import place, rotator
+from scene import placed, ue
 
 CITY = 'CityCarDriving2/Content/CCD2/Levels/Level_CityDriveUnion/CCD_2_Location_CityDriveUnion'
 START = 'CityCarDriving2/Content/CCD2/UI/MainMenu/Regions/Coastal/DA_SandboxStartpoint_Coastal_Avenue'
@@ -58,17 +59,29 @@ def property_header(blocks):
     return h
 
 
-def component(m, b):
-    role, x, y, z, sx, sy, sz, a, p = b
-    pos = ue(x, y, z)
+def component(m, b, paint=None):
+    role, x, y, z, sx, sy, sz, a, p, roll = b
+    pos = placed(x, y, z)
+    turn = rotator(a, p, roll)
     if role in SHAPES:
         template = bytearray(m.body(4608))
         assert struct.unpack_from('<i', template, 12)[0] == -2316
         struct.pack_into('<i', template, 12, SHAPES[role][0])
-        base, scale = pivot(b)
+        base, scale = pivot(b[:9])
+        if paint is not None:
+            assert template[:12] == property_header([(4, 1), (18, 1), (32, 1), (53, 1), (57, 1), (170, 3)])
+            header = property_header([(4, 1), (18, 1), (32, 1), (46, 1), (53, 1), (57, 1), (170, 3)])
+            return (
+                header
+                + bytes(template[12:21])
+                + pack('2i', 1, paint)
+                + bytes(template[21:26])
+                + pack('9d', *placed(*base), 0, 60 - math.degrees(a), 0, *scale)
+                + template[-20:]
+            )
         return (
             bytes(template[:26])
-            + pack('9d', *ue(*base), 0, 60 - math.degrees(a), 0, *scale)
+            + pack('9d', *placed(*base), 0, 60 - math.degrees(a), 0, *scale)
             + template[-20:]
         )
     material = MATERIALS[role]
@@ -81,7 +94,7 @@ def component(m, b):
         end = template.index(pack('i', 2105), start)
         raw += template[start:end]
     props.append((170, 3))
-    raw += pack('9d', *pos, math.degrees(p), 60 - math.degrees(a), 0, sx, sy, sz)
+    raw += pack('9d', *pos, *turn, sx, sy, sz)
     return property_header(props) + raw + m.body(MESH)[-20:]
 
 
@@ -171,7 +184,7 @@ def compile_level(m, scene):
     count = struct.unpack_from('<i', lv, 7309)[0]
     assert count == 1398 and struct.unpack_from('<5i', lv, 7313) == (3724, 0, 0, 4840, 2323)
     actor_ids = []
-    for n, b in enumerate(scene['boxes']):
+    for n, b in enumerate(place(scene['boxes'], scene.get('anchors', ()))):
         aid = len(exp) + 1
         cid = aid + 1
         actor_ids.append(aid)
@@ -181,12 +194,15 @@ def compile_level(m, scene):
         exp[cid] = list(m.exp[MESH])
         exp[cid][3] = aid
         contents[aid] = actor(n, cid)
-        contents[cid] = component(m, b)
+        paint = paint_ref(scene, b[0]) if b[0] in PAINTED else None
+        contents[cid] = component(m, b, paint)
         refs[aid] = [cid, *dependencies(m, ACTOR)[1:]]
         if b[0] in SHAPES:
             exp[cid] = list(m.exp[4608])
             exp[cid][3] = aid
-            refs[cid] = [SHAPES[b[0]][0], -340, -2371, aid]
+            refs[cid] = [SHAPES[b[0]][0], *([paint] if paint else []), -340, -2371, aid]
+            if paint:
+                exp[cid][21] += 1
         else:
             refs[cid] = [-2029, MATERIALS[b[0]], -340, -2371, aid]
     for n, item in enumerate(scene['starts']):
@@ -226,7 +242,7 @@ def compile_level(m, scene):
         exp[cid] = list(m.exp[MESH])
         exp[cid][3] = aid
         contents[aid] = actor(200000 + j, cid)
-        body = bytearray(component(m, ['paint', *batch['center'], 1, 1, 1, 0, 0]))
+        body = bytearray(component(m, ['paint', *batch['center'], 1, 1, 1, 0, 0, 0]))
         h = body.index(pack('iBiii', -2029, 1, 4, 1, MATERIALS['paint']))
         struct.pack_into('<iBiii', body, h, batch_ref(j), 1, 4, 1, material_ref(scene, batch))
         contents[cid] = bytes(body)
@@ -260,7 +276,8 @@ def compile_overlay(scene):
     target = bytearray(data)
     left, top, w, h = [meta[k] for k in ('x0', 'y0', 'W', 'H')]
     assert all(v % 4 == 0 for v in (left, top, w, h)) and w * h == len(tile) * 2
-    assert 4000 < left < left + w < 8192 and 0 < top < top + h < 8192
+    # The roads and coast of the original city start further east on the shared map.
+    assert 0 <= left < left + w < 3900 and 0 <= top < top + h < 5900
     for j in range(h // 4):
         row = 113 + (top // 4 + j) * 16384 + left * 2
         target[row : row + 2 * w] = tile[j * 2 * w : (j + 1) * 2 * w]
@@ -271,6 +288,9 @@ def compile_overlay(scene):
         from artmesh import read_assets
 
         files.update(read_assets(scene))
+        import sky
+
+        files.update(sky.assets())
     return make(files)
 
 

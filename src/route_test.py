@@ -8,6 +8,28 @@ from heapq import heappop, heappush
 from collections import defaultdict
 
 
+def one_way(section):
+    return all(l['id'] < 0 for l in section['lanes'])
+
+
+def regulated(pair, meta):
+    """Moves at signals that still have a straight-on exit, with their turn angle."""
+    import bends
+
+    signals = {n for s in pair[1]['signals'][meta['original_signals'] :] for n in [s['header'][2]]}
+    nodes = {}
+    for joint in pair[1]['junctions'][meta['original_junctions'] :]:
+        ids = {e[0] for e in joint['endpoints']}
+        if ids & signals:
+            nodes.update({n: joint['name'] for n in ids})
+    moves = defaultdict(list)
+    for a, b, i, j, w, path, start in bends.paths(pair, meta):
+        if start in nodes:
+            u, v = add(path[1], path[0], -1), add(path[-1], path[-2], -1)
+            moves[start].append((a, b, atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1])))
+    return [m for rows in moves.values() if any(abs(t) < 0.79 for *_, t in rows) for m in rows]
+
+
 def trips(scene=None, pair=None, meta=None):
     if scene is None:
         scene = json.loads(Path('work/scene.json').read_text('utf8'))
@@ -32,7 +54,7 @@ def trips(scene=None, pair=None, meta=None):
             sinks[u] = v
             costs[u] = l['samples'][-1][-1]
             names[u] = code
-            if u not in directions[code] and l['id'] > 0:
+            if u not in directions[code] and (l["id"] > 0 or one_way(spec)):
                 directions[code].append(u)
     import bends
 
@@ -97,7 +119,7 @@ def trips(scene=None, pair=None, meta=None):
         ('M3+', 'VP+'),
         ('VP-', 'O2-'),
         ('Y+', 'Y2+'),
-        ('VP+', 'Forty-'),
+        ('Abs+', 'Forty-'),
         ('Forty+', 'VP-'),
         ('Ala2+', 'VP-'),
         ('EssenOut', 'M3-'),
@@ -140,6 +162,8 @@ def trips(scene=None, pair=None, meta=None):
     assert result[0]['route'] == ['M+', 'M1+', 'M2+', 'M3+', 'Ala+']
     assert {'AV', 'MY'} <= set(result[0]['signals'])
     assert {'MY', 'OY'} <= set(result[7]['signals'])
+    forbidden = [(a, b) for a, b, turn in regulated(pair, meta) if turn > 0.79]
+    assert not forbidden, forbidden[:5]
     assert 'EssenIn' in result[2]['route'] and 'Y-' in result[2]['route']
     assert 'Circle1' in result[10]['route'] and 'Circle2' in result[10]['route']
     assert {'Circle0', 'Circle1'} <= set(result[12]['route'])

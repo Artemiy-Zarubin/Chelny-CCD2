@@ -24,9 +24,15 @@ def divide(model):
     groups = clusters(model['roads'])
     pieces = []
     for r in model['roads']:
+        if 'joins' in r:
+            groups[key(r['p'][0])] = groups[key(r['p'][-1])] = key(r['joins'])
+        for end, point in r.get('meets', {}).items():
+            groups[key(r['p'][int(end)])] = key(point)
+    for r in model['roads']:
         start = 0
+        turns = {key(u['point']) for u in r.get('uturns', ())}
         for j in range(1, len(r['p'])):
-            if points[key(r['p'][j])] == 1 and j != len(r['p']) - 1:
+            if points[key(r['p'][j])] == 1 and key(r['p'][j]) not in turns and j != len(r['p']) - 1:
                 continue
             pts = r['p'][start : j + 1]
             ports = r.get('ports', {})
@@ -35,7 +41,7 @@ def divide(model):
             endpoints = [left or key(pts[0]), right or key(pts[-1])]
             ends0 = endpoints[:]
             endpoints = [groups.get(k, k) for k in endpoints]
-            if endpoints[0] == endpoints[1] and ends0[0] != ends0[1]:
+            if endpoints[0] == endpoints[1] and ends0[0] != ends0[1] and 'joins' not in r:
                 start = j
                 continue
             line = LineString(pts)
@@ -48,7 +54,24 @@ def divide(model):
             cut = min(limit, length * 0.23)
             a = 0 if left else min(10.3, length * 0.29) if ends0[0] in groups else cut
             b = 0 if right else min(10.3, length * 0.29) if ends0[1] in groups else cut
+            if 'joins' in r:
+                a = b = 0
             middle = part(pts, a, b)
+            pinch = r.get('pinch') if j == len(r['p']) - 1 else None
+            if pinch:
+                # Three or four lanes narrow to the two lanes of the ring before the yield line.
+                drop = r.get('drop', 1)
+                lane = r['width'] / r['n'] * drop
+                line = LineString(middle)
+                assert r['one'] and line.length > pinch + 60, (r['id'], line.length)
+                near = offset(list(substring(line, line.length - pinch, line.length).coords), -lane / 2)
+                middle = list(substring(line, 0, line.length - pinch - 9).coords)
+                joint = (*line.interpolate(line.length - pinch - 4.5).coords[0][:2], H)
+                spec = dict(r, n=r['n'] - drop, width=r['width'] - lane)
+                pieces.append(
+                    {**spec, 'p': split(near, 9.0), 'ends': [key(joint), endpoints[1]], 'trim': [0, b]}
+                )
+                endpoints = [endpoints[0], key(joint)]
             samples = split(middle, 9.0)
             samples = [
                 p for k, p in enumerate(samples) if k == len(samples) - 1 or dist(p, samples[k + 1]) > 0.08
@@ -95,12 +118,13 @@ def matrix(p):
 
 
 def arm_data(spec, base, ext, end):
-    n = base['points'][end]['id']
+    at = -1 - end if spec['one'] else end
+    n = base['points'][at]['id']
     p = spec['p'][end]
     u = tangent(spec['p'], 0 if end == 0 else len(spec['p']) - 1)
     if end == -1:
         u = (-u[0], -u[1])
-    enter = [l['id'] for l in ext['lanes'] if (l['id'] > 0) == (end == -1)]
+    enter = [l['id'] for l in ext['lanes'] if (l['id'] > 0) == (at == -1)]
     leave = [l['id'] for l in ext['lanes'] if l['id'] not in enter]
     w = 0.5 * (spec['width'] + spec.get('median', 0))
     return dict(
@@ -108,7 +132,8 @@ def arm_data(spec, base, ext, end):
         enter=enter,
         leave=leave,
         spec=spec,
-        end=end,
+        end=at,
+        begins=end == 0,
         p=p,
         d=u,
         w=w,
@@ -140,17 +165,29 @@ def corners(arms, world):
     return out
 
 
+LEFT = 0.79
+UTURN = 0.09
+
+
 def angle(a, b):
     return atan2(sin(b - a), cos(b - a))
 
 
-def assign(arm, others):
+def assign(arm, others, regulated=False, uturn=0.0):
     spec = arm['spec']
     source = arm['angle'] + pi
-    opts = [(angle(source, t['angle']), t) for t in others if t is not arm and t['leave']]
+    opts = [
+        (angle(source, t['angle']), t)
+        for t in others
+        if t is not arm and t['leave'] and not (spec['kind'] == 'return' and t['spec']['id'] == spec['id'])
+    ]
     forward = [p for p in opts if abs(p[0]) < 2.77]
     if forward:
         opts = forward
+    if regulated:
+        # Straight or right only: every surveyed signal carries this restriction.
+        if any(abs(turn) < LEFT for turn, _ in opts):
+            opts = [p for p in opts if p[0] < LEFT]
     opts.sort(key=lambda t: -t[0])
     count = len(arm['enter'])
     assert count > 0 and opts, (spec['id'], arm['p'], 'exit')
@@ -187,6 +224,8 @@ def assign(arm, others):
         outer = dest[-1]
         if len(outer) > 1:
             outer[:] = [p for p in outer if p[0] != same['n']]
+    if uturn:
+        dest[0].append([arm['n'], uturn])
     for row in dest:
         if row and not any(w for n, w in row):
             row[0][1] = 1.0
@@ -221,6 +260,7 @@ def controls(label, arms, junction, pattern, model):
                 road=a['name'],
                 code=label,
                 side=a['end'] == 0,
+                begins=a['begins'],
                 phase=band,
                 xyz=pole,
                 yaw=face,
@@ -266,22 +306,30 @@ def assemble(scene):
     start = len(pair[0]['sections'])
     at = len(pair[0]['junctions'])
     before = len(pair[1]['signals'])
+    rings = len(pair[1]['groups'])
     specs = divide(scene)
     ends = defaultdict(list)
     idx = sum(len(s['points']) for s in pair[0]['sections'])
     scene['lamps'] = []
     scene['nodes'] = []
     walking = []
+    circles = defaultdict(list)
     for num, spec in enumerate(specs):
         base, ext = section(spec, idx, num)
         if 'ends_at_crossing' in spec:
             walking.append((spec, base))
+        if spec['kind'] == 'ring':
+            circles[spec['id']].append(base['points'][0]['id'])
         for obj, item in zip(pair, (base, ext)):
             obj['sections'].append(item)
         for end in (0, -1):
             arm = arm_data(spec, base, ext, end)
             ends[spec['ends'][end]].append(arm)
         idx += len(base['points'])
+    # Without a group the game treats each ring as a chain of plain T-junctions.
+    for nodes in circles.values():
+        pair[1]['groups'].append(dict(nodes=nodes, data=[1, 1, 1, 1, 48, 48, 15.0]))
+    turns = {key(u['point']): u['forward'] for r in scene['roads'] for u in r.get('uturns', ())}
     for i, (pt, arms) in enumerate(ends.items()):
         ped = arms[0]['spec']['kind'] == 'pedestrian'
         if len(arms) < 2:
@@ -294,7 +342,7 @@ def assemble(scene):
             first = next(j for j, a in enumerate(arms) if a['enter'] and not green_axis(pt, a))
             arms = arms[first:] + arms[:first]
         loc = position(*origin)
-        flag = int(len(arms) == 2 and not ped)
+        flag = int(len(arms) == 2 and not ped and pt not in turns)
         junction = dict(
             name='Intersection ' + str(50000 + i),
             flag=flag,
@@ -317,7 +365,8 @@ def assemble(scene):
                     supp['endpoints'][j][1] = 1
                 if not a['enter']:
                     continue
-                supp['routes'].append(assign(a, arms))
+                back = pt in turns and (a['end'] == -1) == turns[pt]
+                supp['routes'].append(assign(a, arms, isinstance(pt, str), UTURN if back else 0.0))
                 if isinstance(pt, str):
                     supp['endpoints'][j][1:3] = [int(green_axis(pt, a)), 5.0]
 
@@ -329,6 +378,7 @@ def assemble(scene):
                     loc=origin,
                     name=junction['name'],
                     priority=sorted(priority),
+                    **({'uturn': True} if pt in turns else {}),
                     arms=[
                         [a['spec']['id'], a['n'], a['p'], a['d'], a['w'], len(a['enter']), len(a['leave'])]
                         for a in arms
@@ -346,6 +396,8 @@ def assemble(scene):
         original_junctions=at,
         original_streets=len(pair[1]['streets']),
         original_signals=before,
+        original_groups=rings,
+        rings=len(circles),
         new_sections=len(specs),
         new_junctions=len(pair[0]['junctions']) - at,
         paths=[s['id'] for s in specs],
