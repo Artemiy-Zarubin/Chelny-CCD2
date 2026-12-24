@@ -8,13 +8,13 @@
 - Контуры и узлы находятся в `data/city.json`. Ищи точный адрес или ID через `python chelny.py find "27/14"`, `find "Эссен"`, `find "Y2+"`, `find 52106038`. Команда показывает ориентир в метрах и места в коде. Совпадение строки ещё не подтверждает, что эта ветка строит объект.
 - Не начинай со старой функции `scene.build()`. Модуль [scene.py](src/scene.py) нужен активной сборке для координат, общих примитивов и списков `roads`, `boxes`. Рабочая раскладка проходит через `streetscape.layout()` → `avenues.construct()` → `extension.eastside()`.
 - `work/` пересоздаётся. Не редактируй вручную `scene.json`, `nav.json`, `built.json`, `stage` и кэш ресурсов. Сравнивай с ними результат. Установочная папка CCD2 не является рабочим деревом.
-- [data/build-262.json](data/build-262.json) фиксирует оригинал игры и эталоны выпусков v11, v12 и v13. Не подгоняй хеши или тесты под неисправный результат. Для обычной авторской правки достаточно `build` без `--match-release`.
+- [data/build-262.json](data/build-262.json) фиксирует оригинал игры и эталоны выпусков v11–v14. Не подгоняй хеши или тесты под неисправный результат. Для обычной авторской правки достаточно `build` без `--match-release`.
 
 ## Карта зависимостей
 
 | Что нужно изменить | Где искать | Что проверить после изменения |
 |---|---|---|
-| Название, точка старта, отступ от оси | [starts.json](data/starts.json), `starts.validate`, `streetscape.starting_points`. `district.POINTS` создаётся из тех же записей | `qa.sweep` проверяет пятно машины. В сборке `verify_map` связывает меню, координаты и акторы |
+| Название, точка старта, отступ от оси. В меню не больше восьми мест | [starts.json](data/starts.json), `starts.validate`, `streetscape.starting_points`. `district.POINTS` создаётся из тех же записей | `qa.sweep` проверяет пятно машины. В сборке `verify_map` связывает меню, координаты и акторы |
 | Ось, число полос, съезд, профиль | [avenues.py](src/avenues.py), [extension.py](src/extension.py), `junctions.SURVEY`, `scene.offset`, `terrain.deck` | `check`, `route_test`, `bends.inspect`, `check_surface`. Проверить оба направления и соседние узлы |
 | Внешний вид дороги, зебра и бордюр | `streetscape.road_surface/paint/equipment`, `carpet.carriageways`, `boulevard`, `striping`, `islands`, `subgrade` | Пересечения покрытия, высота, все повороты, остановочные линии. Для MY и OY сверить `avenues.SURVEY_CROSSINGS` |
 | Кольцо, приоритет, класс ТС, затор | [flow.py](src/flow.py) → `profile/preferred/transfer_cost`, `traffic.assign/assemble`. Для видимых знаков — `priority.junction_equipment` | `priority_test.verify_rules`, `vehicle_test.directions`, `route_test.trips`. Проверить въезд, обе дуги, съезд и обратный маршрут |
@@ -36,6 +36,12 @@
 | Яшьлек 10А–10Г, 63-й комплекс, «Эссен» | `polyakova.PETERS`, `petersburg.build`, `polyakova.py`, `essen.py`, `mall_detail.py` | `PiterSky`, `View63`, `Shop`, `Gate27`. Уточнить факт по источнику и дате |
 | Материалы, номера домов, вывески | `assets/`, `finishes.SURFACE`, `cladding`, `extra_atlas`, `frontsigns`, `street_atlas`, `artmesh.Surfaces` | Сохранить координаты UV, режим RGB, размеры. Не добавлять файлы шрифтов и фото с неясными правами |
 | Схема миникарты, регион, упаковка | `carto.mjs`, `district.py`, `artmesh.py`, `native.py`, `overlay.py`, `bmap.py`, `network.py` | Полная сборка и [NativeCheck](tools/NativeCheck). Пары BMAP должны проходить обратную сериализацию |
+| Материалы стен, рельеф, блеск и ночной свет | [finishes.py](src/finishes.py) → `SURFACE`, `UPRIGHT`, `LEVEL`, `TINTS`, `artmesh.bake_finish`, [vtex.py](src/vtex.py) | Материал клонируется с дома игры. Маска: красный — металл, зелёный — шероховатость, синий — затенение. Размеры файлов не меняются, контрольные суммы блоков сверяет `certify`. Ночь смотреть через `$env:CHELNY_NIGHT='1'` |
+| Окна и балконы дальних домов | [flats.py](src/flats.py), `architecture.rooms` | Листы 8 × 8 комнат. Одинаковые соседние комнаты объединяются в одну грань |
+| Окрестности, лес, Кама | [horizon.py](src/horizon.py), [surroundings.json](data/surroundings.json) | Высоты берутся из `horizon.ground`, у граней владелец `'raw'`. Виды `Kama`, `EastPlant`, `WestWood` |
+| Небо | [sky.py](src/sky.py) | Меняется одна маска облаков для ясной погоды. Она общая для всей локации, включая исходный город |
+| Люки, решётки, щиты, контейнеры, киоски, фонари | [decor.py](src/decor.py) | `qa_walks`: ничего не стоит на тротуаре |
+| Машины на парковках | [parked.py](src/parked.py), `props.CARS`, `props.PAINTS` | В сборке стоят модели игры, в просмотрщике — упрощённые. Оси колёс измерены по кузовам |
 | Просмотрщик | [views.json](data/views.json), `study.py`, `survey.mjs` и `survey.js` | `preview --list`, `preview Gate27 Shop`. Результат — рендер модели, в нём нет игрового ИИ |
 | Установка и возврат | [tools/local_game.py](tools/local_game.py), [tests/test_installer.py](tests/test_installer.py) | Искусственные файлы во временной папке, отказ при изменённых файлах и откат при сбое |
 

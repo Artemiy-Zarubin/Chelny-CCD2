@@ -264,6 +264,31 @@ def footprint_collision(p, full):
         )
 
 
+def rooms(patch, plain, width, base, height, color, rng):
+    """Cover equal neighbouring rooms with one face. The sheets hold eight rooms by two floors per finish."""
+    done = set()
+    for i, j in sorted(plain, key=lambda q: (q[1], q[0])):
+        if (i, j) in done:
+            continue
+        kind = plain[i, j]
+        n = 1
+        while n < 8 and plain.get((i + n, j)) == kind and (i + n, j) not in done:
+            n += 1
+        rows = 2 if all(plain.get((i + t, j + 1)) == kind for t in range(n)) else 1
+        done |= {(i + t, j + r) for t in range(n) for r in range(rows)}
+        sheet, first = ('@bays', 6) if kind[0] else ('@flats', 2 * color)
+        x, y = rng.randrange(9 - n), first + (rng.randrange(2) if rows == 1 else 0)
+        l, r, t, b = x / 8 + 0.0022, (x + n) / 8 - 0.0022, y / 8 + 0.0022, (y + rows) / 8 - 0.0022
+        patch(
+            (sheet, ((l, b), (r, b), (l, t), (r, t))),
+            i * width,
+            (i + n) * width,
+            base + j * height,
+            base + (j + rows) * height,
+            kind[1],
+        )
+
+
 def envelope(a, p, k, t, floors, d, seed, audit):
     rng = Random(seed)
     num = 0
@@ -401,6 +426,7 @@ def envelope(a, p, k, t, floors, d, seed, audit):
                             0.03,
                         )
             else:
+                plain = {}
                 for i in range(n):
                     left = i * cell
                     right = left + cell
@@ -417,11 +443,9 @@ def envelope(a, p, k, t, floors, d, seed, audit):
                         z = plinth + j * floorHeight
                         if isGlass or (hasShops and j == 0):
                             tag = 'glass' + str(rng.randrange(8) + (0 if k == PALITRA else 8))
-                        elif j > 0 and bay:
-                            tag = 'bal' + str(rng.randrange(16))
+                            patch(tag, left, right, z, z + floorHeight, extra if j > 0 else 0)
                         else:
-                            tag = 'apt' + str(color * 16 + rng.randrange(16))
-                        patch(tag, left, right, z, z + floorHeight, extra if j > 0 else 0)
+                            plain[i, j] = j > 0 and bay, extra if j > 0 else 0
                     if close and (i + 2) % 7 == 0 and n > 5 and not isGlass:
                         tile('steel', mid, 0.12, H + 1.24, 1.76, 0.32, 2.77)
                         patch('glass14', mid - 0.73, mid + 0.73, H + 0.11, H + 2.44, 0.32)
@@ -440,6 +464,7 @@ def envelope(a, p, k, t, floors, d, seed, audit):
                             patch(HOMES[k], mid + 0.91, mid + 1.49, H + 1.81, H + 2.15, 0.13)
                     if close and isResidential and n > 5 and (i + 4) % 8 == 0:
                         tile('wet', left, 0.09, (plinth + roof) / 2, 0.12, 0.17, roof - plinth)
+                rooms(patch, plain, cell, plinth, floorHeight, color, rng)
                 if hasShops and length > 12 and close and k != PALITRA:
                     tile('slate', length / 2, 0.67, plinth + floorHeight - 0.15, length, 1.36, 0.21, True)
                     for i in range(0, n - 2, 5):

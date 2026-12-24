@@ -3,7 +3,7 @@
 from pathlib import Path
 import math, struct, uuid, json
 from district import create, ATLAS, texture
-from props import SHAPES, pivot, imports as extra_imports
+from props import PAINTED, SHAPES, paint_ref, pivot, imports as extra_imports
 from level import Package, loadmap
 from overlay import make, pack
 from inspectpak import index, pak, chunks
@@ -59,7 +59,7 @@ def property_header(blocks):
     return h
 
 
-def component(m, b):
+def component(m, b, paint=None):
     role, x, y, z, sx, sy, sz, a, p, roll = b
     pos = placed(x, y, z)
     turn = rotator(a, p, roll)
@@ -68,6 +68,17 @@ def component(m, b):
         assert struct.unpack_from('<i', template, 12)[0] == -2316
         struct.pack_into('<i', template, 12, SHAPES[role][0])
         base, scale = pivot(b[:9])
+        if paint is not None:
+            assert template[:12] == property_header([(4, 1), (18, 1), (32, 1), (53, 1), (57, 1), (170, 3)])
+            header = property_header([(4, 1), (18, 1), (32, 1), (46, 1), (53, 1), (57, 1), (170, 3)])
+            return (
+                header
+                + bytes(template[12:21])
+                + pack('2i', 1, paint)
+                + bytes(template[21:26])
+                + pack('9d', *placed(*base), 0, 60 - math.degrees(a), 0, *scale)
+                + template[-20:]
+            )
         return (
             bytes(template[:26])
             + pack('9d', *placed(*base), 0, 60 - math.degrees(a), 0, *scale)
@@ -183,12 +194,15 @@ def compile_level(m, scene):
         exp[cid] = list(m.exp[MESH])
         exp[cid][3] = aid
         contents[aid] = actor(n, cid)
-        contents[cid] = component(m, b)
+        paint = paint_ref(scene, b[0]) if b[0] in PAINTED else None
+        contents[cid] = component(m, b, paint)
         refs[aid] = [cid, *dependencies(m, ACTOR)[1:]]
         if b[0] in SHAPES:
             exp[cid] = list(m.exp[4608])
             exp[cid][3] = aid
-            refs[cid] = [SHAPES[b[0]][0], -340, -2371, aid]
+            refs[cid] = [SHAPES[b[0]][0], *([paint] if paint else []), -340, -2371, aid]
+            if paint:
+                exp[cid][21] += 1
         else:
             refs[cid] = [-2029, MATERIALS[b[0]], -340, -2371, aid]
     for n, item in enumerate(scene['starts']):
@@ -274,6 +288,9 @@ def compile_overlay(scene):
         from artmesh import read_assets
 
         files.update(read_assets(scene))
+        import sky
+
+        files.update(sky.assets())
     return make(files)
 
 

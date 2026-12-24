@@ -280,6 +280,7 @@ def streets(a, world, index, houses):
     gardens.frontages(a, world, index, houses, paved)
     lots.populate(a, world, index, houses, paved)
     complex48.roadside(a, world, index, houses, paved)
+    complex48.other_yards(a, world, index, houses, paved)
     import yards
 
     yards.build(a, world, index, houses, paved)
@@ -417,6 +418,9 @@ def streets(a, world, index, houses):
     gardens.lines(world, index, tree)
     world['avenueTrees'] = vegetation - total_before
     gardens.courtyards(world, index, tree, limit, clearance, foot, free)
+    import horizon
+
+    horizon.plant(world, index, tree, houses, paved)
     world['trees'] = vegetation
     for tag in ('parkingSign', 'transit'):
         world['signs'][tag] = sum(b[0] == tag for b in boxes)

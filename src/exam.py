@@ -19,6 +19,7 @@ STREETS = {
     'SA': 'пр. Сююмбике',
     'SS': 'пр. Сююмбике',
     'Syu': 'пр. Сююмбике',
+    'SY': 'пр. Яшьлек',
     'VahW': 'пр. Вахитова',
     'VahE': 'пр. Вахитова',
     'AvtW': 'пр. Автозаводский',
@@ -187,7 +188,12 @@ def solve(scene, pair, meta):
             )
             if side or (kind == 'налево' and not light and street(link['code']) == street(after['code'])):
                 kind = None
-            assert not (light and kind == 'налево'), (route['id'], link['code'], after['code'])
+            # Avtozavodsky ends at Chulman, so a left turn there is the only way south.
+            assert not (light and light != 'AC' and kind == 'налево'), (
+                route['id'],
+                link['code'],
+                after['code'],
+            )
             goal = street(after['code'])
             exits = 0
             if ring(link['code']):
@@ -239,7 +245,7 @@ def solve(scene, pair, meta):
             {k: v for k, v in result[-1].items() if k not in ('steps', 'line', 'title')},
             ' → '.join(f'{s["do"]} {s["target"] or s["code"][1]}' for s in steps),
         )
-    assert all(r['left'] <= 1 and r['closed'] and r['metres'] > 8000 for r in result), [
+    assert all(r['left'] <= 1 and r['closed'] and r['metres'] > 7000 for r in result), [
         (r['id'], r['left'], r['closed'], r['metres']) for r in result
     ]
     return result

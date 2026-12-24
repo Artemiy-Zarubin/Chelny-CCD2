@@ -38,6 +38,8 @@ def weights(t):
 def lift(x, y):
     a = (CA * x - SA * y - U0) / STEP
     b = (SA * x + CA * y - REDUCE - V0) / STEP
+    # Beyond the survey the land keeps the height of its edge.
+    a, b = min(max(a, 1.0), len(ROWS[0]) - 2.0), min(max(b, 1.0), len(ROWS) - 2.0)
     i = min(max(floor(a), 1), len(ROWS[0]) - 3)
     j = min(max(floor(b), 1), len(ROWS) - 3)
     p = weights(a - i)
@@ -51,6 +53,7 @@ def lifts(x, y):
     """Vectorised lift with the same arithmetic order as the scalar version."""
     a = (CA * x - SA * y - U0) / STEP
     b = (SA * x + CA * y - REDUCE - V0) / STEP
+    a, b = np.clip(a, 1.0, GRID.shape[1] - 2.0), np.clip(b, 1.0, GRID.shape[0] - 2.0)
     i = np.clip(np.floor(a).astype(int), 1, GRID.shape[1] - 3)
     j = np.clip(np.floor(b).astype(int), 1, GRID.shape[0] - 3)
     p = weights(a - i)

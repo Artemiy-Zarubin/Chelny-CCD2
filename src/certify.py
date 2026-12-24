@@ -15,9 +15,18 @@ def validate_geometry(scene, m, actors, asset, files):
     if batches:
         mat = asset(full(R + MATERIAL))
         tex = asset(full(R + ATLAS))
-        assert mat.name(-7) == ATLAS and tex.name(1) == ATLAS
+        assert ATLAS in mat.names and R + ATLAS in mat.names and tex.name(1) == ATLAS
         assert m.name(batch_ref(-1)) == MATERIAL
         assert len(files[full(R + ATLAS) + '.ubulk']) >= 2048**2 // 2
+        import vtex
+
+        # Every picture must sit where the original texture kept its own, checksums included.
+        painted = {rec['texture'] for rec in scene['finishes'] if rec['shader'] == 'M_Buildings'}
+        for path in scene['custom']:
+            name = path.rsplit('/', 1)[1]
+            if name == ATLAS or name.startswith('T_Chelny_') or name in painted:
+                form, size, levels, _, chunks = vtex.spans(files[path + '.uexp'], files[path + '.ubulk'])
+                assert form in vtex.FORMATS and size[0] == size[1] and levels >= 10, name
     for i, channel in enumerate(scene.get('finishes', [])):
         src = channel['texture']
         mt = channel['material']

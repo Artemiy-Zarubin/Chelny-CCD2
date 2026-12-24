@@ -44,7 +44,7 @@ def application():
     )
     style.configure('TCombobox', padding=8, arrowsize=14, fieldbackground='#f5f8fc', bordercolor='#d8e1ee')
     cover = ImageTk.PhotoImage(
-        ImageOps.fit(Image.open(BASE / 'docs/images/Chelny-11-Shop.jpg'), (700, 166), centering=(0.5, 0.4))
+        ImageOps.fit(Image.open(BASE / 'docs/images/Chelny-14-Shop.jpg'), (700, 166), centering=(0.5, 0.4))
     )
     tk.Label(root, image=cover, bd=0).pack()
     body = tk.Frame(root, bg=WHITE, padx=32, pady=21)

@@ -42,6 +42,7 @@ drawBox(0,0,w*2-28,h*2-28,0,color('678357'),true)
 for(const [kind,x,y,z,sx,sy,sz,a] of boxes){
     if(kind==='parking'||kind==='garden'||kind==='walk'&&sx>40)drawBox(x,y,sx,sy,a,color(({parking:'929797',garden:'95a466',walk:'a7ac9f'})[kind]))
 }
+for(const wood of model.thickets||[])shape(wood,0,0,color('4d6b42'))
 for(const [id,p,car] of paths)line(p,car?5.8:1.75,color(car?'85888a':'b9bca6'))
 for(const [kind,x,y,z,sx,sy,sz,a] of boxes) {
     if(['tree','canopy','shrub','birch','linden','spruce'].includes(kind))drawBox(x,y,sx*.82,sy*.82,a,color('405f3b'))

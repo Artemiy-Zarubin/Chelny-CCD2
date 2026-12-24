@@ -341,17 +341,39 @@ def draw():
     posters(place, words)
     assert len(COLORS) <= 128
     sheet.save('work/cladding.png')
-    result = []
-    for level in range(12):
-        n = max(4, 2048 >> level)
-        buf = io.BytesIO()
-        img = sheet if n == 2048 else sheet.resize((n, n), Image.Resampling.LANCZOS)
-        img.save(buf, format='DDS', pixel_format='DXT1')
-        out = buf.getvalue()[128:]
-        assert len(out) == n * n // 2, (level, len(out))
-        result.append(out)
-    return slots, result
+    finish(sheet, slots)
+    return slots
+
+
+METAL = ('steel', 'silver', 'alum', 'rim', 'rail', 'reflect', 'storm', 'slate')
+GLASS = ('glaze', 'shadowblue', 'sandglass', 'orangeglass')
+LETTERS = ('palitra', 'tower', 'market', 'drug', 'bakery', 'cafe', 'monday', 'store', 'garage')
+
+SHINING = set(
+    'kari mv dns coffee dodo burger temp dub vostok magnit pyat pharma clever akibank clinic mil '
+    'essen crossroads kids center bread dk organ'.split()
+)
+
+
+def finish(sheet, slots):
+    """Gloss of metal and glass, and shop signs that glow in the dark."""
+    mask = Image.new('RGB', sheet.size, (0, 190, 255))
+    night = Image.new('RGB', sheet.size)
+    for key, (l, r, t, b) in slots.items():
+        spot = [round(v * 2048) for v in (l, t, r, b)]
+        cell = (spot[0] - 3, spot[1] - 3, spot[2] + 3, spot[3] + 3)
+        if key in METAL:
+            mask.paste((92, 128, 255), cell)
+        elif key in GLASS:
+            mask.paste((120, 40, 255), cell)
+        elif key in LETTERS or key in SHINING:
+            mask.paste((0, 110, 255), cell)
+            night.paste(sheet.crop(cell).point(lambda v: v * 5 // 8), cell)
+    folder = Path('work/textures')
+    folder.mkdir(parents=True, exist_ok=True)
+    mask.save(folder / 'CladdingMask.png')
+    night.save(folder / 'CladdingNight.png')
 
 
 if __name__ == '__main__':
-    print(len(draw()[0]))
+    print(len(draw()))

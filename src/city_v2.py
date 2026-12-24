@@ -32,6 +32,12 @@ def build(full=True, preview=False):
     import landmarks
 
     landmarks.build(a, scene, index)
+    import decor
+
+    decor.build(a, scene, index, homes)
+    import horizon
+
+    horizon.build(a, scene)
     from carpet import carriageways
 
     carriageways(a, scene)
@@ -51,7 +57,7 @@ def build(full=True, preview=False):
         a.emit(scene, preview=Path('work/preview'))
         from relief import lift, place
 
-        data = {key: scene[key] for key in ('batches', 'images')}
+        data = {key: scene[key] for key in ('batches', 'images', 'reliefs')}
         data['boxes'] = [b[:9] for b in place(scene['boxes'], scene.get('anchors', ()))]
         data['lamps'] = [
             dict(q, xyz=[*q['xyz'][:2], q['xyz'][2] + lift(*q['xyz'][:2])]) for q in scene['lamps']

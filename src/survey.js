@@ -1,9 +1,9 @@
 import * as T from 'three'
 async function mount(){
- const {pose,assets,batches,boxes,lamps}=JSON.parse(document.querySelector('#data').textContent)
+ const {pose,assets,batches,boxes,lamps,night}=JSON.parse(document.querySelector('#data').textContent)
  const [x0,y0,z0,tx,ty,tz,fov]=pose
  const place=(x,y,z)=>new T.Vector3(x-x0,z,y0-y)
- const scene=new T.Scene(),camera=new T.PerspectiveCamera(fov*.661,1440/810,.16,2200)
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(fov*.661,1440/810,.25,6000)
  const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true})
  r.setSize(1440,810)
  r.shadowMap.enabled=true
@@ -11,11 +11,16 @@ async function mount(){
  document.body.appendChild(r.domElement)
  camera.position.set(0,z0,0)
  camera.lookAt(place(tx,ty,tz))
- const sky=new T.Mesh(new T.SphereGeometry(1600,28,14),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,vertexShader:"varying vec3 p; void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",fragmentShader:"varying vec3 p;void main(){float v=clamp(normalize(p).y*1.6,0.,1.);gl_FragColor=vec4(mix(vec3(.81,.87,.94),vec3(.30,.58,.86),sqrt(v)),1.);}"}))
+ const sky=new T.Mesh(new T.SphereGeometry(5200,28,14),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,vertexShader:"varying vec3 p; void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",fragmentShader:'varying vec3 p;void main(){float v=clamp(normalize(p).y*1.6,0.,1.);gl_FragColor=vec4(mix('+(night?'vec3(.05,.06,.10),vec3(.01,.015,.04)':'vec3(.81,.87,.94),vec3(.30,.58,.86)')+',sqrt(v)),1.);}'}))
+ const dome=new T.Scene()
+ dome.add(sky.clone())
+ const pmrem=new T.PMREMGenerator(r)
+ scene.environment=pmrem.fromScene(dome,0,1,6000).texture
+ scene.environmentIntensity=.42
  scene.add(sky)
- scene.fog=new T.FogExp2(0xc3cfde,.00112)
- scene.add(new T.HemisphereLight(0xfffaf3,0xbbc5d6,1.68))
- const sun=new T.DirectionalLight(0xffecd4,2.38)
+ scene.fog=new T.FogExp2(night?0x0b0e16:0xc3cfde,.00042)
+ scene.add(new T.HemisphereLight(0xfffaf3,0xbbc5d6,night?.12:1.45))
+ const sun=new T.DirectionalLight(0xffecd4,night?.05:2.5)
  const aim=place(tx,ty,7)
  if(aim.length()>110)aim.setLength(110)
  sun.target.position.copy(aim)
@@ -28,15 +33,27 @@ async function mount(){
  sun.shadow.normalBias=.09
  scene.add(sun,sun.target)
  const material={}
- await Promise.all(Object.entries(assets).map(async([name,src])=>{
+ const load=async(name,src,color)=>{
   const map=await new T.TextureLoader().loadAsync(src)
-  map.colorSpace=T.SRGBColorSpace
+  if(color)map.colorSpace=T.SRGBColorSpace
   map.wrapS=map.wrapT=T.RepeatWrapping
   map.anisotropy=8
   map.flipY=false
   const factor=name.endsWith('Pavers')?5.8:1
   map.repeat.set(factor,factor)
-  material[name]=new T.MeshStandardMaterial({map,roughness:.89,side:T.DoubleSide})
+  return map
+ }
+ await Promise.all(Object.entries(assets).map(async([name,[src,relief,mask,lit]])=>{
+  const look={map:await load(name,src,true),roughness:.89,side:T.DoubleSide}
+  if(relief){
+   look.normalMap=await load(name,relief)
+   look.roughnessMap=look.metalnessMap=await load(name,mask)
+   look.roughness=look.metalness=1
+   if(night){look.emissiveMap=await load(name,lit,true);look.emissive=new T.Color(1,1,1);look.emissiveIntensity=1.3}
+  }
+  const m=new T.MeshStandardMaterial(look)
+  if(relief)m.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <metalnessmap_fragment>','float metalnessFactor=metalness*texture2D(metalnessMap,vMetalnessMapUv).r;')}
+  material[name]=m
  }))
  for(const {mat,bytes}of batches){
   const b=atob(bytes)
@@ -59,7 +76,7 @@ async function mount(){
   geo.computeVertexNormals()
   const mesh=new T.Mesh(geo,material[mat])
   mesh.receiveShadow=true
-  mesh.castShadow=!['Blacktop','Patch','Pavers','Lawn','Concrete'].some(key=>mat.endsWith(key))
+  mesh.castShadow=!['Blacktop','Patch','Pavers','Lawn','lnyConcrete'].some(key=>mat.endsWith(key))
   scene.add(mesh)
  }
  const blocks=[],trees=[],cones=[]
@@ -103,6 +120,9 @@ async function mount(){
    continue
   }
   if(['pole','rail','concrete','curb','steps'].includes(role)){box(x,y,z,w,l,h,t,role==='concrete'?0xb3b4b1:0x747778);continue}
+  if(role==='skip'){box(x,y,z,w,l,h*.84,t,0x3f6b45);continue}
+  if(role.startsWith('kiosk')){box(x,y,z,w,l,h,t,0xb9563c);box(x,y,z+h*.12,w*.86,l*1.02,h*.3,t,0x2a3440);continue}
+  if(role==='yardlamp'){box(x,y,z,.11,.11,h,t,0x3c4247);box(x,y,z+h*.47,.42,.42,.34,t,0xe9e6d8);continue}
   if(role==='stop'){box(x,y,z+h*.5,w,l,.12,t,0x50687b);continue}
   if(['aheadRight','transit','crossing','keepRight','mustRight','parkingSign','circleSign','priority','signalWarn','noentry','yield'].includes(role)||role.startsWith('speed')){
    box(x,y,z,w,l,h,t,role==='priority'?0xffc72d:role==='yield'||role==='signalWarn'||role.startsWith('speed')?0xf9f8f2:0x1b6296)

@@ -121,17 +121,25 @@ def drives():
     next(r for r in roads if r['id'] == 'Dom48')['name'] = 'complex48'
 
 
-def roadside(a, model, index, houses, paved):
-    """Cars parked with two wheels off the yard drives, as on the panoramas of the complex."""
+def roadside(a, model, index, houses, paved, area=None, share=0.42, limit=None):
+    """Cars parked with two wheels off the yard drives, as on the panoramas of the complex.
+
+    Without an area it fills complex 48. Other yards pass their own area, a lower share and a limit.
+    """
     from lots import rect
     from parked import car
     from shapely import STRtree
+    from collections import defaultdict
+    from math import floor
+    from shapely import prepare
     from scene import H, LineString, Point, atan2, norm, pi
     from carpet import flat_rect
     from scene import boxes
 
-    area = zone()
-    rng = Random(480048)
+    home = area is None
+    area = area or zone()
+    prepare(area)
+    rng = Random(480048 if home else 480049)
     # Axis and the distance from it to the middle of a parked car.
     lanes = [
         (LineString([q[:2] for q in p]), 3.72)
@@ -160,9 +168,18 @@ def roadside(a, model, index, houses, paved):
         ]
     )
     corridor = STRtree([l.buffer(k - 1.1, cap_style='flat') for l, k in lanes])
-    taken = [rect(q['x'], q['y'], q['yaw'], 5.0, 2.3) for q in model['staticCars']]
+    taken = [
+        rect(q['x'], q['y'], q['yaw'], 5.0, 2.3) for q in model['staticCars'] + model.get('yardCars', [])
+    ]
+    nearby = defaultdict(list)
+    for bay in taken:
+        nearby[floor(bay.centroid.x / 12), floor(bay.centroid.y / 12)].append(bay)
     records = []
+    if not home:
+        rng.shuffle(lanes)
     for line, reach in lanes:
+        if limit is not None and len(records) >= limit:
+            break
         if line.length < 26:
             continue
         s = 9.0
@@ -174,7 +191,7 @@ def roadside(a, model, index, houses, paved):
             step = rng.uniform(5.4, 6.4)
             if rng.random() < 0.07:
                 side = -side
-            if rng.random() < 0.58:
+            if rng.random() > share:
                 s += step
                 continue
             for k in (side, -side):
@@ -185,8 +202,15 @@ def roadside(a, model, index, houses, paved):
                     continue
                 if len(walls.query(bay, predicate='dwithin', distance=0.9)):
                     continue
+                cell = floor(x / 12), floor(y / 12)
+                around = [
+                    t
+                    for i in (-1, 0, 1)
+                    for j in (-1, 0, 1)
+                    for t in nearby.get((cell[0] + i, cell[1] + j), ())
+                ]
                 if len(corridor.query(bay, predicate='intersects')) or any(
-                    t.distance(bay) < 0.35 for t in taken
+                    t.distance(bay) < 0.35 for t in around
                 ):
                     continue
                 pad = rect(x, y, yaw, 5.6, 2.5)
@@ -194,16 +218,42 @@ def roadside(a, model, index, houses, paved):
 
                 polygon(a, '@repair', pad, H - 0.043)
                 style, scale = car(a, x, y, yaw + rng.uniform(-0.03, 0.03), rng, H - 0.045)
-                taken.append(bay)
+                nearby[floor(bay.centroid.x / 12), floor(bay.centroid.y / 12)].append(bay)
                 paved.append(pad)
                 records.append(
-                    dict(osm='48', x=x, y=y, yaw=yaw, style=style, length=4.36 * scale, parallel=True)
+                    dict(
+                        osm='48' if home else 'yard',
+                        x=x,
+                        y=y,
+                        yaw=yaw,
+                        style=style,
+                        length=4.36 * scale,
+                        parallel=True,
+                    )
                 )
                 break
             s += step
-    model['yardCars'] = records
-    model['yard48'] = dict(cars=len(records), lanes=len(lanes))
-    print('Complex 48', model['yard48'])
+    if home:
+        model['yardCars'] = records
+        model['yard48'] = dict(cars=len(records), lanes=len(lanes))
+        print('Complex 48', model['yard48'])
+    else:
+        model['yardCars'] = model['yardCars'] + records
+        print('Other yards', len(records))
+
+
+def other_yards(a, model, index, houses, paved):
+    """Drives beside the blocks of flats in the rest of the city."""
+    from shapely import unary_union
+    from scene import Polygon, world_clip
+
+    blocks = [
+        Polygon(b['outline']).buffer(34, quad_segs=2)
+        for b in model['buildings']
+        if b['floors'] >= 5 and len(b['outline']) > 3
+    ]
+    area = unary_union(blocks).intersection(world_clip(40)).difference(zone().buffer(12))
+    roadside(a, model, index, houses, paved, area, 0.3, 520)
 
 
 # House 48/11 stands over the drive to its yard.
