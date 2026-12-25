@@ -2,7 +2,7 @@
 
 from math import dist, isclose
 from collections import defaultdict, Counter
-from flow import QUIET
+from flow import CLOSED, OPEN, QUIET
 from pathlib import Path
 import json
 
@@ -25,7 +25,7 @@ def verify_rules(scene, pair, nav):
         reverse = [l for l in t['lanes'] if l['id'] < 0]
         if code in QUIET:
             assert s['modes'] == [0, 3] and all(l['modes'] == [0, 3] for l in t['lanes'])
-            assert t['meta'][1] == 0.0
+            assert abs(t['meta'][1] - (0.0 if code in CLOSED else OPEN)) < 1e-6
             totals['parking_no_spawn_sections'] += 1
         for i, lanes, exits in ((0, reverse, incoming), (-1, incoming, reverse)):
             n = s['points'][i]['id']

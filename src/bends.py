@@ -59,6 +59,31 @@ def paths(pair, meta):
                     yield codes[start], codes[end], k, dest, weight, trace, start
 
 
+def radius(trace):
+    """Least radius of a lane connection, measured over one metre steps."""
+    best = 1000.0
+    for a, b, c in zip(trace[::2], trace[2::2], trace[4::2]):
+        area = abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2
+        if area > 1e-6:
+            best = min(best, dist(a[:2], b[:2]) * dist(b[:2], c[:2]) * dist(a[:2], c[:2]) / 4 / area)
+    return best
+
+
+def sharp(pair, meta):
+    """Lanes that a vehicle cannot leave: the game refuses every connection sharper than its turning circle."""
+    from flow import CLOSED
+
+    wide = {'YasTurn', 'Yreturn'}  # The game itself lands in the far lane there, on a seven metre radius.
+
+    start = meta['original_sections']
+    heavy = {s['points'][k]['id']: 1 in s['modes'] for s in pair[0]['sections'][start:] for k in (0, -1)}
+    lanes = {}
+    for a, b, k, d, w, trace, n in paths(pair, meta):
+        if w and a not in CLOSED | wide:
+            lanes[n, k] = max(lanes.get((n, k), (0,)), (round(radius(trace), 2), a, b))
+    return sorted((r, a, k + 1, b) for (n, k), (r, a, b) in lanes.items() if r < (4.2 if heavy[n] else 2.6))
+
+
 def inspect(scene, pair, meta, strict=False):
     grid = Surface(scene['boxes'])
     issues = Counter()
@@ -101,6 +126,8 @@ def inspect(scene, pair, meta, strict=False):
     print('Turn audit', n, count, len(bad), sum(issues.values()), report['violations'][:14])
     if strict:
         assert not issues
+        tight = sharp(pair, meta)
+        assert not tight, tight[:9]
     return report
 
 

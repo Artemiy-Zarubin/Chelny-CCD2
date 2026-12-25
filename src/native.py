@@ -271,8 +271,9 @@ def compile_overlay(scene):
     entries = index(pak)
     files = {CITY + '.umap': out[0], CITY + '.uexp': out[1], **create(entries, scene['starts'])}
     head, data = texture(entries)
-    meta = json.loads(Path('work/carto.json').read_text('utf8'))
-    tile = Path('work/carto.bin').read_bytes()
+    from atlas import compose
+
+    meta, tile = compose(data)
     target = bytearray(data)
     left, top, w, h = [meta[k] for k in ('x0', 'y0', 'W', 'H')]
     assert all(v % 4 == 0 for v in (left, top, w, h)) and w * h == len(tile) * 2

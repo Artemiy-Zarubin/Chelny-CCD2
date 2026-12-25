@@ -76,9 +76,17 @@ HGV_FREE = (
 )
 
 
+# The driver AI treats a road without traffic density as closed: a car whose only way leads there
+# drives to the end of its lane and stands with the hazard lights on. Connectors and rings get
+# the smallest density that the game itself uses, so almost nobody appears right on them.
+OPEN = 0.01
+# Service yards without a public entry stay closed, nobody is sent there.
+CLOSED = {'BreadIn', 'BreadLoop', 'BreadOut', 'BreadRow', 'Dock', 'EssenEntry'}
+
+
 def profile(spec):
     if 'ends_at_crossing' in spec:
-        return [4], 0.0
+        return [4], OPEN
     if spec['id'].startswith('Zebra'):
         return [4], 0.049
     if spec['kind'] == 'pedestrian':
@@ -91,8 +99,10 @@ def profile(spec):
         if (code in HGV_FREE or kind in ('turn', 'access')) and code not in CONTINUATIONS
         else [0, 1, 2, 3]
     )
-    if code in QUIET or kind in ('link', 'turn', 'ring', 'return') or length < 38:
+    if code in CLOSED:
         rate = 0.0
+    elif code in QUIET or kind in ('link', 'turn', 'ring', 'return') or length < 38:
+        rate = OPEN
     elif code in COURTS:
         rate = 0.012
     elif code in ('Yfront', 'Ybay', 'Yaccess', 'Yspur'):
@@ -100,7 +110,7 @@ def profile(spec):
     elif kind in ('service', 'access'):
         rate = 0.045
     else:
-        rate = 0.1
+        rate = 0.2
     return modes, rate
 
 
@@ -196,6 +206,8 @@ def transfer_cost(source, target, turn, default):
     b = target['spec']['id']
     if a == b:
         return default
+    if b in CLOSED and a not in CLOSED or b == 'KamalCourt':
+        return 0.0
     default *= DEMAND.get(b, 1.0)
     if b in ('BreadIn', 'BreadOut') and a in ('Y+', 'M3+'):
         return 0.0
@@ -207,8 +219,6 @@ def transfer_cost(source, target, turn, default):
         return 0.032
     if a == 'Yfront' and b in QUIET:
         return 0.09 if b == 'EssenIn' else 0.0
-    if b == 'Dock' or b == 'KamalCourt':
-        return 0.0
     if a == 'EssenIn' and b == 'EssenWest':
         return 0.0
     if a == 'Essen' and b == 'EssenOut' and turn < 0:

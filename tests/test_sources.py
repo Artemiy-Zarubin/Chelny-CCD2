@@ -5,6 +5,8 @@ import math
 import sys
 import unittest
 
+import numpy as np
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 
@@ -111,6 +113,34 @@ class SourceData(unittest.TestCase):
         self.assertEqual(dressed('apt17', *wall), ('@flats', 17, 8))
         (l, b), (r, _), (_, t), _ = corners('@flats', 17, 8, wall)
         self.assertTrue(1 / 8 < l < r < 2 / 8 and 2 / 8 < t < b < 3 / 8)
+
+    def test_open_roads_have_density(self):
+        # The driver AI stands still before a road whose density is zero.
+        from flow import CLOSED, OPEN, profile
+
+        def rate(**spec):
+            return profile(dict(dict(id='X', kind='avenue', p=[(0, 0, 0), (90, 0, 0)]), **spec))[1]
+
+        for kind in ('ring', 'link', 'turn', 'return', 'service', 'access', 'avenue', 'belt'):
+            self.assertGreaterEqual(rate(kind=kind), OPEN, kind)
+            self.assertGreaterEqual(rate(kind=kind, p=[(0, 0, 0), (9, 0, 0)]), OPEN, kind)
+        self.assertGreater(rate(kind='pedestrian', ends_at_crossing=['1', None]), 0)
+        self.assertTrue(all(rate(id=code, kind='access') == 0 for code in CLOSED))
+
+    def test_navigator_picture(self):
+        import atlas
+
+        plan = np.zeros((64, 96, 3), np.uint8)
+        plan[:, 48:] = (240, 240, 240)
+        blocks = atlas.encode(plan)
+        self.assertEqual(blocks.shape, (16, 24, 8))
+        self.assertLess(abs(atlas.decode(blocks) - plan).max(), 9)
+        meta = dict(x0=0, y0=0, W=1600, H=2000, center=[800, 1000], scale=0.91)
+        road = dict(p=[(-300, 0, 0), (300, 0, 0)])
+        seen = atlas.cover(dict(roads=[road], reduce=[0, 0]), meta)
+        rim = np.concatenate([seen[0].ravel(), seen[-1].ravel(), seen[:, 0].ravel(), seen[:, -1].ravel()])
+        self.assertLess(rim.max(), 0.02)
+        self.assertGreater(seen[1000, 800], 0.98)
 
     def test_synthetic_round_trip_and_bad_header(self):
         empty = dict(sections=[], junctions=[], groups=[], streets=[], reserved=0, signals=[])

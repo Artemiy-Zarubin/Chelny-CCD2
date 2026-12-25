@@ -519,6 +519,10 @@ def signal_markings(a, model, index):
 
 
 def equipment(a, model, index):
+    import bends, traffic
+
+    # Lanes swing wide at a corner, so lamps and trees keep off the curves as well.
+    index.turning = STRtree([LineString(t) for *_, t, _ in bends.paths(*traffic.assemble(dict(model)))])
     index.placed.extend(
         [(*p[:2], H) for q in model['walks'] if q['id'].startswith('Stop') for p in split(q['p'], 2.0)]
     )
@@ -629,6 +633,8 @@ def equipment(a, model, index):
             for j in range(21, int(l - 11), 39 if major else 57):
                 p, t = index.sample(r, j, rev, w + (2.11 if major else 1.65))
                 if not index.free(*p, 1.71, True) or not index.vacancy(*p, 6):
+                    continue
+                if len(index.turning.query(Point(p[:2]), predicate='dwithin', distance=2.6)):
                     continue
                 if any(dist(p[:2], center) < 40 for center, _, _ in STOP.values()):
                     continue
