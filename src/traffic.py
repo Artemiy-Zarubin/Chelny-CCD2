@@ -3,8 +3,9 @@
 from scene import *
 from junctions import STOP, green_axis
 from bmap import loads, dumps
-from flow import preferred, clusters, transfer_cost
+from flow import preferred, clusters, profile, transfer_cost
 from collections import defaultdict
+from math import tan
 from copy import deepcopy
 from shapely.ops import substring
 from network import coords, BASE, NAME, key, section
@@ -19,10 +20,89 @@ def site(q):
     return [round(f, 3) for f in q]
 
 
+def rounded(path):
+    """Cut the corners of a polyline twice, so that the direction at any cut follows the curve."""
+    for _ in range(2):
+        cuts = [
+            tuple(x + (y - x) * t for x, y in zip(a, b))
+            for a, b in zip(path, path[1:])
+            for t in (0.25, 0.75)
+        ]
+        path = [path[0], *cuts[1:-1], path[-1]]
+    return path
+
+
+def tidy(path, reach=2.4):
+    """Drop points that sit right at the ends: an outer lane folds back over such a short step."""
+    keep = [
+        p
+        for k, p in enumerate(path)
+        if k in (0, len(path) - 1) or min(dist(p, path[0]), dist(p, path[-1])) > reach
+    ]
+    return [p for k, p in enumerate(keep) if k == len(keep) - 1 or dist(p, keep[k + 1]) > 0.08]
+
+
+# Least radius of a right turn: a truck cannot leave a lane whose every way on is sharper.
+TRUCK_TURN, CAR_TURN = 10.8, 6.2
+
+
+def ease(found):
+    """Pull lane ends back from a corner until the outer lanes meet on a drivable curve."""
+    nodes = defaultdict(list)
+    for item in found:
+        r = item['r']
+        if 'joins' in r:
+            continue
+        reach = (r['width'] + r.get('median', 0)) / 2 - r['width'] / r['n'] / 2
+        path = item['p']
+        for end, at in ((0, item['ends'][0]), (1, item['ends'][1])):
+            q = path[0] if end == 0 else path[-1]
+            far = LineString(path if end == 0 else path[::-1]).interpolate(12).coords[0]
+            unit = norm((far[0] - q[0], far[1] - q[1]))
+            nodes[at].append(
+                dict(
+                    item=item,
+                    end=end,
+                    p=q,
+                    d=unit,
+                    reach=reach,
+                    enter=not r['one'] or end == 1,
+                    leave=not r['one'] or end == 0,
+                    heavy=1 in profile(r)[0],
+                    single=r['n'] == (1 if r['one'] else 2),
+                )
+            )
+    for arms in nodes.values():
+        for a in arms:
+            for b in arms:
+                if a is b or not a['enter'] or not b['leave']:
+                    continue
+                u, v = (-a['d'][0], -a['d'][1]), b['d']
+                sine = u[0] * v[1] - u[1] * v[0]
+                turn = atan2(sine, u[0] * v[0] + u[1] * v[1])
+                narrow = a['single'] and b['single']
+                if not -2.3 < turn < -0.45 and not (narrow and 0.45 < turn < 2.3):
+                    continue
+                p = (a['p'][0] + u[1] * a['reach'], a['p'][1] - u[0] * a['reach'])
+                q = (b['p'][0] + v[1] * b['reach'], b['p'][1] - v[0] * b['reach'])
+                w = (q[0] - p[0], q[1] - p[1])
+                before = -(w[0] * v[1] - w[1] * v[0]) / sine
+                after = (w[0] * u[1] - w[1] * u[0]) / -sine
+                size = TRUCK_TURN if turn < 0 and a['heavy'] and b['heavy'] else CAR_TURN
+                run = size * tan(abs(turn) / 2)
+                for arm, need in ((a, before + run), (b, run - after)):
+                    length = LineString(arm['item']['p']).length
+                    trim = arm['item']['trim']
+                    other = trim[1 - arm['end']]
+                    room = min(28.0, 0.45 * length, length - other - 4.3)
+                    trim[arm['end']] = max(trim[arm['end']], min(need, room))
+
+
 def divide(model):
     points = Counter(key(p) for r in model['roads'] for p in r['p'])
     groups = clusters(model['roads'])
     pieces = []
+    found = []
     for r in model['roads']:
         if 'joins' in r:
             groups[key(r['p'][0])] = groups[key(r['p'][-1])] = key(r['joins'])
@@ -56,29 +136,47 @@ def divide(model):
             b = 0 if right else min(10.3, length * 0.29) if ends0[1] in groups else cut
             if 'joins' in r:
                 a = b = 0
-            middle = part(pts, a, b)
-            pinch = r.get('pinch') if j == len(r['p']) - 1 else None
-            if pinch:
-                # Three or four lanes narrow to the two lanes of the ring before the yield line.
-                drop = r.get('drop', 1)
-                lane = r['width'] / r['n'] * drop
-                line = LineString(middle)
-                assert r['one'] and line.length > pinch + 60, (r['id'], line.length)
-                near = offset(list(substring(line, line.length - pinch, line.length).coords), -lane / 2)
-                middle = list(substring(line, 0, line.length - pinch - 9).coords)
-                joint = (*line.interpolate(line.length - pinch - 4.5).coords[0][:2], H)
-                spec = dict(r, n=r['n'] - drop, width=r['width'] - lane)
-                pieces.append(
-                    {**spec, 'p': split(near, 9.0), 'ends': [key(joint), endpoints[1]], 'trim': [0, b]}
-                )
-                endpoints = [endpoints[0], key(joint)]
-            samples = split(middle, 9.0)
-            samples = [
-                p for k, p in enumerate(samples) if k == len(samples) - 1 or dist(p, samples[k + 1]) > 0.08
-            ]
-            assert len(samples) > 1
-            pieces.append({**r, 'p': samples, 'ends': endpoints, 'trim': [a, b]})
+            found.append(dict(r=r, p=pts, ends=endpoints, trim=[a, b], last=j == len(r['p']) - 1))
             start = j
+    ease(found)
+    later = []
+    for item in found:
+        r, pts, endpoints = item['r'], item['p'], item['ends']
+        a, b = item['trim']
+        middle = part(pts, a, b)
+        pinch = r.get('pinch') if item['last'] else None
+        if pinch:
+            # Three or four lanes narrow to the two lanes of the ring before the yield line.
+            drop = r.get('drop', 1)
+            lane = r['width'] / r['n'] * drop
+            line = LineString(middle)
+            gap = 9 + 6 * drop
+            assert r['one'] and line.length > pinch + 60, (r['id'], line.length)
+            near = offset(list(substring(line, line.length - pinch, line.length).coords), -lane / 2)
+            middle = list(substring(line, 0, line.length - pinch - gap).coords)
+            joint = (*line.interpolate(line.length - pinch - gap / 2).coords[0][:2], H)
+            spec = dict(r, n=r['n'] - drop, width=r['width'] - lane)
+            pieces.append(
+                {**spec, 'p': tidy(split(near, 9.0)), 'ends': [key(joint), endpoints[1]], 'trim': [0, b]}
+            )
+            endpoints = [endpoints[0], key(joint)]
+        halves = [(middle, endpoints)]
+        if endpoints[0] == endpoints[1]:
+            # The driver AI cannot enter a road that starts and ends at one junction.
+            line = LineString(rounded(middle))
+            joint = key(line.interpolate(0.5, normalized=True).coords[0])
+            assert line.length > 24, (r['id'], line.length)
+            halves = [
+                (list(substring(line, 0, line.length / 2 - 9).coords), [endpoints[0], joint]),
+                (list(substring(line, line.length / 2 + 9, line.length).coords), [joint, endpoints[1]]),
+            ]
+        for half, (path, ends) in enumerate(halves):
+            samples = tidy(split(path, 9.0), 0.4 if len(halves) > 1 else 2.4)
+            assert len(samples) > 1
+            spec = dict(r, half=half) if len(halves) > 1 else r
+            # The game confuses the two halves when their point numbers are neighbours.
+            (later if half else pieces).append({**spec, 'p': samples, 'ends': ends, 'trim': [a, b]})
+    pieces += later
     walks = model['activeWalks']
 
     def termini(way):
@@ -179,7 +277,9 @@ def assign(arm, others, regulated=False, uturn=0.0):
     opts = [
         (angle(source, t['angle']), t)
         for t in others
-        if t is not arm and t['leave'] and not (spec['kind'] == 'return' and t['spec']['id'] == spec['id'])
+        if t is not arm
+        and t['leave']
+        and not (spec['kind'] == 'return' and t['spec']['id'] == spec['id'] and spec.get('half') != 0)
     ]
     forward = [p for p in opts if abs(p[0]) < 2.77]
     if forward:
@@ -228,7 +328,9 @@ def assign(arm, others, regulated=False, uturn=0.0):
         dest[0].append([arm['n'], uturn])
     for row in dest:
         if row and not any(w for n, w in row):
-            row[0][1] = 1.0
+            # The only way on is closed: take the straightest open one instead.
+            ways = [t for f, t in sorted(opts, key=lambda p: abs(p[0])) if transfer_cost(arm, t, 0.0, 1.0)]
+            row[0] = [ways[0]['n'] if ways else row[0][0], 1.0]
     total = sum(w for row in dest for n, w in row)
     assert all(dest)
     choices = [
@@ -337,6 +439,10 @@ def assemble(scene):
                 raise AssertionError(('unmatched end', pt, arms[0]['spec']['id']))
             continue
         origin = (*STOP[pt][0], H) if isinstance(pt, str) else pt
+        if any('half' in a['spec'] for a in arms) and len(arms) > 2:
+            # The game finds which end of a road meets the junction by the distance to its centre.
+            # In the centre of a turning loop every point is equally far, so step towards the street.
+            origin = tuple(sum(a['p'][k] for a in arms) / len(arms) for k in range(3))
         arms.sort(key=lambda a: atan2(a['p'][1] - origin[1], a['p'][0] - origin[0]))
         if isinstance(pt, str):
             first = next(j for j, a in enumerate(arms) if a['enter'] and not green_axis(pt, a))

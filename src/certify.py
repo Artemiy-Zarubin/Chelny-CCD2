@@ -142,17 +142,42 @@ def validate_network(scene, pair, nav):
             assert shape.is_simple, (t['name'], lane['id'], 'sample order')
     phases = {x['header'][2]: x for x in ext['signals'][nav['original_signals'] :]}
     assert len(phases) == len(set(l['code'] for l in scene['lamps'])) == nav['signals']
+    closed = {q['id'] for s in ext['sections'] if s['meta'][1] <= 0 for q in s['points']}
     associated = {}
-    for j in ext['junctions'][nav['original_junctions'] :]:
+    tips = {}
+    for r in base['sections'][nav['original_sections'] :]:
+        a, b = r['points'][0], r['points'][-1]
+        tips[a['id']] = (r['name'], a['matrix'][12:15], b['matrix'][12:15])
+        tips[b['id']] = (r['name'], b['matrix'][12:15], a['matrix'][12:15])
+    centres = [j['matrix'][12:15] for j in base['junctions'][nav['original_junctions'] :]]
+    for j, centre in zip(ext['junctions'][nav['original_junctions'] :], centres, strict=True):
         seq = [x[0] for x in j['endpoints']]
         if seq[0] not in arms:
             continue
+        # The game loses its way on a road that begins and ends at one junction, and it takes
+        # the end of a road that lies nearer to the centre of the junction.
+        assert len({tips[n][0] for n in seq}) == len(seq), (j['name'], 'a loop without a joint')
+        for n in seq:
+            name, near, far = tips[n]
+            assert math.dist(near, centre) < math.dist(far, centre) - 0.5, (
+                j['name'],
+                name,
+                'wrong end is nearer',
+            )
         directions = set()
         assert len(j['polygons']) == len(seq)
         for route in j['routes']:
             src = route['node']
             rows = route['choices']
             hits[src] += len(rows)
+            for v in rows:
+                for d, w in v['destinations']:
+                    assert not w or src in closed or d not in closed, (
+                        j['name'],
+                        src,
+                        d,
+                        'leads to a closed road',
+                    )
             assert [v['lane'] for v in rows] == list(range(1, arms[src][0] + 1))
             for choice in rows:
                 assert choice['destinations']

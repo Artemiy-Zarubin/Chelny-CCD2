@@ -36,21 +36,19 @@ function line(pts,size,ink) {
         drawBox((u+x)/2,(v+y)/2,d+Math.min(1.7,size*.36),size,Math.atan2(v-y,u-x),ink)
     }
 }
-pixels.fill(color('3f5f3d'))
-drawBox(0,0,w*2-10,h*2-10,0,color('789262'),true)
-drawBox(0,0,w*2-28,h*2-28,0,color('678357'),true)
+pixels.fill(color('3f5232'))
 for(const [kind,x,y,z,sx,sy,sz,a] of boxes){
-    if(kind==='parking'||kind==='garden'||kind==='walk'&&sx>40)drawBox(x,y,sx,sy,a,color(({parking:'929797',garden:'95a466',walk:'a7ac9f'})[kind]))
+    if(kind==='parking'||kind==='garden'||kind==='walk'&&sx>40)drawBox(x,y,sx,sy,a,color(({parking:'8c8f8f',garden:'5d6a3c',walk:'9c9f98'})[kind]))
 }
-for(const wood of model.thickets||[])shape(wood,0,0,color('4d6b42'))
-for(const [id,p,car] of paths)line(p,car?5.8:1.75,color(car?'85888a':'b9bca6'))
+for(const wood of model.thickets||[])shape(wood,0,0,color('2f4626'))
+for(const [id,p,car] of paths)line(p,car?5.8:1.75,color(car?'8b8e8d':'8f9179'))
 for(const [kind,x,y,z,sx,sy,sz,a] of boxes) {
-    if(['tree','canopy','shrub','birch','linden','spruce'].includes(kind))drawBox(x,y,sx*.82,sy*.82,a,color('405f3b'))
+    if(['tree','canopy','shrub','birch','linden','spruce'].includes(kind))drawBox(x,y,sx*.82,sy*.82,a,color('33502b'))
     if(kind!=='roof')continue
-    drawBox(x+2.3,y-3,sx+3,sy+3,a,color('45574b'))
-    drawBox(x,y,sx+2.2,sy+2.2,a,color('616564'))
-    drawBox(x,y,sx,sy,a,color('cbd1cb'))
-    if(sx>7&&sy>7)drawBox(x,y,sx-4,sy-4,a,color('a6aeac'))
+    drawBox(x+2.3,y-3,sx+3,sy+3,a,color('36442f'))
+    drawBox(x,y,sx+2.2,sy+2.2,a,color('8f9291'))
+    drawBox(x,y,sx,sy,a,color('d9dbd9'))
+    if(sx>7&&sy>7)drawBox(x,y,sx-4,sy-4,a,color('c6c9c7'))
 }
 function shape(points,dx,dy,ink){
     const p=points.map(([x,y])=>project(x+dx,y+dy)).map(([x,y])=>[center[0]-x0+x*scale,center[1]-y0-y*scale])
@@ -68,30 +66,29 @@ function shape(points,dx,dy,ink){
         }
     }
 }
-shape(model.parkingEssen.outline,0,0,color('979996'))
+shape(model.parkingEssen.outline,0,0,color('8c8f8f'))
 for (const [x,y] of model.parkingEssen.slots)drawBox(x,y,4.2,1.9,-.528,color('c1c6c3'))
 for(const building of model.buildings){
     if(!building.outline)continue
-    shape(building.outline,3,-4,color('475443'))
-    line(building.outline,2.1,color('52575b'))
-    shape(building.outline,0,0,color(building.floors>=5?'cbd1cb':'afb9b5'))
-    line(building.outline,1.3,color('dee0dc'))
+    shape(building.outline,3,-4,color('36442f'))
+    line(building.outline,1.6,color('a9acaa'))
+    shape(building.outline,0,0,color(building.floors>=5?'dcdedc':'c3c7c5'))
 }
-for(const route of model.walks || [])if(!route.id.startsWith('W-'))line(route.p,2.1,color('c9ccaa'))
+for(const route of model.walks || [])if(!route.id.startsWith('W-'))line(route.p,2.1,color('a5a68f'))
 for(const fill of [false,true]){
-    for(const r of [...roads.slice(4),...roads.slice(0,2)])line(r.p,r.width+(r.median||0)+(fill?0:3.3),color(fill?'52595e':'d1d6ca'))
+    for(const r of [...roads.slice(4),...roads.slice(0,2)])line(r.p,r.width+(r.median||0)+(fill?0:3.3),color(fill?'8d9192':'c4c7c5'))
 }
-for(const r of roads.slice(0,2))line(r.p,1.05,color('8d9898'))
+for(const r of roads.slice(0,2))line(r.p,1.05,color('c9cccb'))
 for(const x of [-48.2,42.85])drawBox(x,2.55,3.8,50,0,color('e6dec4'))
 drawBox(1,2.55,38,51,0,color('384446'))
 for(const r of roads.slice(2,4)){
-    line(r.p,r.width+3.5,color('dde2d8'))
-    line(r.p,r.width,color('52595e'))
-    line(r.p,1.05,color('939a9b'))
+    line(r.p,r.width+3.5,color('c4c7c5'))
+    line(r.p,r.width,color('8d9192'))
+    line(r.p,1.05,color('c9cccb'))
 }
-for(const r of roads)if(r.median)line(r.p,r.median,color('94ae7e'))
-for(const outline of model.junctionContours || [])shape(outline,0,0,color('52595e'))
-for(const route of model.exam||[])line(route.line,6.4,color('e2572b'))
+for(const r of roads)if(r.median)line(r.p,r.median,color('4c6038'))
+for(const outline of model.junctionContours || [])shape(outline,0,0,color('8d9192'))
+for(const route of model.exam||[])line(route.line,3.4,color('d9713c'))
 for(const route of model.tram)line(route,1.7,color('908477'))
 for(const stop of model.transport.stops)drawBox(...stop.point,5.75,5.75,0,color('356590'))
 for(const q of model.lamps||[]){
@@ -99,39 +96,13 @@ for(const q of model.lamps||[]){
     drawBox(x,y,6,6,0,color('efe9ce'))
     drawBox(x,y,4,4,0,color('bb5143'))
 }
-const rgb=v=>[v>>16&255,v>>8&255,v&255]
-const rgb565=([r,g,b])=>Math.round(r*31/255)<<11|Math.round(g*63/255)<<5|Math.round(b*31/255)
-const expand=v=>[(v>>11)*255/31,(v>>5&63)*255/63,(v&31)*255/31]
-const sqDist=(x,y)=>(x[0]-y[0])**2+(x[1]-y[1])**2+(x[2]-y[2])**2
-const mix=(x,y)=>x.map((v,i)=>(2*v+y[i])/3)
-const buf=Buffer.alloc(W*H/2)
-let off=0
-for(let y=0;y<H;y+=4)for(let x=0;x<W;x+=4){
-    const block=Array.from({length:16},(_,i)=>pixels[(y+(i>>2))*W+x+i%4])
-    const colors=Array.from(new Set(block)).map(rgb)
-    let pair=[colors[0],colors[0]],distance=0
-    for(const a of colors)for(const b of colors){
-        const d=sqDist(a,b)
-        if(d>distance){distance=d;pair=[a,b]}
-    }
-    let [a,b]=pair.map(rgb565).sort((a,b)=>b-a)
-    if(a===b){if(a<65535)a++;else b--}
-    const u=expand(a),v=expand(b),palette=[u,v,mix(u,v),mix(v,u)]
-    let bits=0
-    for(let p=0;p<16;p++){
-        const z=rgb(block[p])
-        let best=0,score=Infinity
-        for(let k=0;k<4;k++){
-            const d=sqDist(z,palette[k])
-            if(d<score){score=d;best=k}
-        }
-        bits|=best<<(2*p)
-    }
-    buf.writeUInt16LE(a,off)
-    buf.writeUInt16LE(b,off+2)
-    buf.writeUInt32LE(bits>>>0,off+4)
-    off+=8
+const buf=Buffer.alloc(W*H*3)
+for(let i=0,k=0;i<pixels.length;i++,k+=3){
+    const v=pixels[i]
+    buf[k]=v>>16&255
+    buf[k+1]=v>>8&255
+    buf[k+2]=v&255
 }
-fs.writeFileSync('work/carto.bin',buf)
+fs.writeFileSync('work/carto.rgb',buf)
 fs.writeFileSync('work/carto.json',JSON.stringify({x0,y0,W,H,center,scale}))
-console.log('BC1',W,H,x0,y0,buf.length)
+console.log('Plan',W,H,x0,y0,buf.length)

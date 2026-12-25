@@ -3,6 +3,7 @@
 from collections import Counter, defaultdict
 from scene import *
 from shapely import STRtree
+from flow import OPEN
 from network import NAME
 from bmap import loads
 import bends
@@ -38,7 +39,7 @@ def check(s, pair, meta):
             assert sorted(z['id'] for z in t['lanes']) == [-1, 1]
             foot.add(i)
             if name.startswith('Lip'):
-                assert not t['meta'][1] and 0.8 < dist(xyz[0], xyz[-1]) < 1.008
+                assert abs(t['meta'][1] - OPEN) < 1e-6 and 0.8 < dist(xyz[0], xyz[-1]) < 1.008
             if name.startswith('Zebra'):
                 protected.append(LineString(xyz))
         else:

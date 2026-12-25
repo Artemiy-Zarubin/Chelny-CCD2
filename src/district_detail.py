@@ -327,6 +327,8 @@ def streets(a, world, index, houses):
             kind = 'canopy'
         across, tall, margin = CROWNS[kind]
         p = Point(x, y)
+        if len(index.turning.query(p, predicate='dwithin', distance=across * 0.71 + 1.0)):
+            return False
         if slopes.contains(p):
             return False
         radius = margin * scale + 0.61
